@@ -1,0 +1,76 @@
+name: Client watch
+
+# Once a day: checks every new PlayerSync, Lightless and Snowcloak release (stable and testing) against what UnitySync
+# needs from it (UnitySync/Clients/ClientRequirements.cs, the same list the plugin checks in game). Opens an issue per
+# new version: which features it breaks (left open), or "all good" (closed right away, kept as a record). Checked
+# versions are recorded in .github/client-versions.json, which the plugin also embeds to know what was verified.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: client-watch
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  watch:
+    runs-on: windows-latest
+    permissions:
+      contents: write # commit client-versions.json
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up .NET 10
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      # Dalamud's assemblies, so client types built on them can be inspected.
+      - name: Set up Dalamud
+        uses: ./.github/actions/setup-dalamud
+
+      - name: Build the checker
+        run: dotnet build tools/ClientCheck -c Release -o ${{ runner.temp }}/clientcheck
+
+      - name: Check new client versions
+        shell: pwsh
+        run: ./.github/scripts/watch-clients.ps1 -Checker "${{ runner.temp }}/clientcheck/ClientCheck.exe" -OutDir "${{ runner.temp }}/reports"
+
+      - name: Open issues
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORTS: ${{ runner.temp }}/reports
+        run: |
+          gh label create client-watch --color 5319e7 --description 'Sync client update checks' 2>$null
+          foreach ($file in Get-ChildItem $env:REPORTS -Filter *.md) {
+            $name, $result = $file.BaseName -split ' (?=\S+$)'
+            $title = switch ($result) {
+              'ok'     { "Client update: $name, all good" }
+              'broken' { "Client update: $name breaks UnitySync features" }
+              default  { "Client update: $name couldn't be checked" }
+            }
+            $url = gh issue create --title $title --body-file $file.FullName --label client-watch
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+            if ($result -eq 'ok') { gh issue close $url --reason completed | Out-Null }
+          }
+
+      - name: Record checked versions
+        shell: pwsh
+        run: |
+          git diff --quiet -- .github/client-versions.json
+          if ($LASTEXITCODE -eq 0) { Write-Host 'Nothing new.'; exit 0 }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/client-versions.json
+          git commit -m 'Client watch: record checked versions'
+          git push

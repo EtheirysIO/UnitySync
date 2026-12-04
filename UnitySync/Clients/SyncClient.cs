@@ -371,10 +371,8 @@ internal abstract partial class SyncClient
 
         BeginRead();
         var pairs = new List<PairView>();
-        object? samplePair = null;
         foreach (var pair in EnumeratePairs(pairManager!))
         {
-            samplePair ??= pair;
             var userData = Reflect.Get(pair, "UserData");
             var uidValue = Reflect.GetString(userData, "UID");
             if (string.IsNullOrEmpty(uidValue))
@@ -396,7 +394,7 @@ internal abstract partial class SyncClient
                 gidsByUid.TryGetValue(uidValue, out var gids) ? gids : []));
         }
 
-        Probe(samplePair);
+        Probe();
         return new ClientSnapshot(Kind, ClientLink.Attached, version, null, state, connected, uid, displayName,
                                   pairs, groups, ReadHandled(), Reflect.Get(api, "OnlineUsers") is int online ? online : 0);
     }

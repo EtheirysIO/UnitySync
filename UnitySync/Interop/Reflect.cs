@@ -63,17 +63,6 @@ internal static class Reflect
         _ => null,
     };
 
-    /// <summary>True when the type (or a base type) declares any member (property, field, method) with this name.</summary>
-    public static bool HasMember(Type? type, string name)
-    {
-        for (var t = type; t != null; t = t.BaseType)
-        {
-            if (t.GetMember(name, All | BindingFlags.DeclaredOnly).Length > 0)
-                return true;
-        }
-        return false;
-    }
-
     /// <summary>
     /// Drops every cached member. Called when a client detaches, so the cache doesn't keep a reloaded client's types
     /// (and with them its unloadable load context) alive.

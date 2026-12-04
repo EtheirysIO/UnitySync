@@ -35,18 +35,6 @@ internal sealed class LightlessClient() : SyncClient(SyncClientKind.Lightless)
 
     protected override string[] AllowLists => ["UIDsToIgnore", "HeightAutoPauseIgnoredUIDs"];
 
-    protected override void ProbeClient(System.Type? pairType, object? perfConfig, System.Action<ClientFeature, bool, string> need)
-    {
-        ProbeAllowLists(perfConfig, need);
-        need(ClientFeature.PerfDetection, Reflect.Get(perfConfig, "AutoPausedPlayers") is System.Collections.IDictionary,
-             "PlayerPerformanceConfig.AutoPausedPlayers");
-        need(ClientFeature.Notes, HasMember(ResolveService("ServerConfigurationManager")?.GetType(), "SetNoteForUid"),
-             "ServerConfigurationManager.SetNoteForUid");
-        if (pairType == null)
-            return;
-        need(ClientFeature.Reload, HasMember(pairType, "ApplyLastReceivedData"), "Pair.ApplyLastReceivedData");
-    }
-
     /// <summary>Lightless's Pair has no SetNote: its (internal) ServerConfigurationManager.SetNoteForUid saves it.</summary>
     protected override void SetNoteCore(object pair, string uid, string note) =>
         Reflect.Call(ResolveService("ServerConfigurationManager") ?? throw new System.InvalidOperationException("No ServerConfigurationManager."),

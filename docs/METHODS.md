@@ -37,9 +37,20 @@ The installed builds are the reference, not the repositories' HEAD: member names
 
 ### Feature checks
 
-When it attaches to a client, UnitySync checks that the members each feature needs exist (`Clients/SyncClient.Features.cs`).
-If a client update renames something, only that feature turns off for that client, and the Clients page says which.
-Nothing is called blind.
+Every type and member UnitySync uses in each client is listed in one place, `Clients/ClientRequirements.cs`, tagged
+with the feature that needs it. That list is used three ways:
+
+- **In game, on attach.** UnitySync checks the list against the running client (`Clients/SyncClient.Features.cs`). If
+  a client update renames something, only that feature turns off for that client, and the Clients page says which.
+  Nothing is called blind.
+- **Self-test.** The Self-test button on each client's card runs every read UnitySync does, live, and shows what worked
+  (`Clients/SyncClient.SelfTest.cs`). It changes nothing and pauses nobody.
+- **Every new client release, before anyone installs it.** A daily GitHub Action (`.github/workflows/client-watch.yml`)
+  reads each client's public Dalamud repo feed. For every new stable or testing version it downloads the zip and runs
+  `tools/ClientCheck` on it, which reads the client's DLLs as metadata only (`MetadataLoadContext`: nothing from the
+  client is run). It opens an issue per version: which features break, or "all good" (closed right away). Checked
+  versions are kept in `.github/client-versions.json`, which the plugin embeds, so the Clients page can say when an
+  installed client is newer than anything UnitySync was checked against.
 
 ## What is read
 

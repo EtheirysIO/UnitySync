@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Checks a sync client release against what UnitySync needs from it (UnitySync/Clients/ClientRequirements.cs),
+    without running it: the client's DLLs are loaded as metadata only. Used by .github/workflows/client-watch.yml.
+    Run: ClientCheck.exe Lightless "extracted plugin folder" ["Dalamud folder", default DALAMUD_HOME]
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>UnitySync.Tools</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="System.Reflection.MetadataLoadContext" Version="10.0.0" />
+  </ItemGroup>
+  <!-- The same files the plugin compiles: one list of requirements, one check. -->
+  <ItemGroup>
+    <Compile Include="..\..\UnitySync\Clients\ClientFeature.cs" Link="Shared\ClientFeature.cs" />
+    <Compile Include="..\..\UnitySync\Clients\ClientRequirements.cs" Link="Shared\ClientRequirements.cs" />
+    <Compile Include="..\..\UnitySync\Clients\PerformanceSettings.cs" Link="Shared\PerformanceSettings.cs" />
+    <Compile Include="..\..\UnitySync\Clients\SyncClientKind.cs" Link="Shared\SyncClientKind.cs" />
+  </ItemGroup>
+</Project>

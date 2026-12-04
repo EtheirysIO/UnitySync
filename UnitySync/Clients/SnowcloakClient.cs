@@ -84,17 +84,6 @@ internal sealed class SnowcloakClient() : SyncClient(SyncClientKind.Snowcloak)
         public void Invoke<T>(T value) => apply(value!);
     }
 
-    protected override void ProbeClient(Type? pairType, object? perfConfig, Action<ClientFeature, bool, string> need)
-    {
-        need(ClientFeature.AlwaysAllow, HasMember(ResolveService("BlockListStore")?.GetType(), "AddWhitelistUid"),
-             "BlockListStore.AddWhitelistUid");
-        if (pairType == null)
-            return;
-        need(ClientFeature.PerfDetection, HasMember(pairType, "IsAutoPaused"), "Pair.IsAutoPaused");
-        need(ClientFeature.Reload, HasMember(pairType, "ApplyLastReceivedData"), "Pair.ApplyLastReceivedData");
-        need(ClientFeature.Notes, HasMember(pairType, "SetNote"), "Pair.SetNote");
-    }
-
     /// <summary>Snowcloak's never-auto-pause list is its whitelist (BlockListStore), which also skips its mod stripping.</summary>
     public override bool? IsAllowed(string uid) =>
         Can(ClientFeature.AlwaysAllow) && Reflect.TryCall(ResolveService("BlockListStore"), "IsUidWhitelisted", out var r, uid) ? r is true : null;

@@ -1,5 +1,6 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using System.Collections.Generic;
 using System.Linq;
 using phys1ksUI;
 using UnitySync.Common;
@@ -11,6 +12,9 @@ namespace UnitySync.Windows;
 /// <summary>Clients: one compact card per sync client: whether UnitySync can reach it, its connection, and its counts.</summary>
 internal sealed partial class MainWindow
 {
+    /// <summary>The last self-test per client, shown on its card until the next one.</summary>
+    private readonly Dictionary<SyncClientKind, List<SelfTestResult>> selfTests = [];
+
     private void DrawClients()
     {
         // Problems between clients (shared folders) first; each client's own are on its card.
@@ -58,6 +62,12 @@ internal sealed partial class MainWindow
                     if (ImGui.IsItemHovered())
                         W.Tooltip(string.Join('\n', missing.Select(m => $"{m.Key.Label()}: {m.Value} not found")));
                 }
+                if (s.Link == ClientLink.Attached && CheckedVersions.IsNewer(kind, s.Version))
+                {
+                    W.TextWrapped($"Newer than the last version UnitySync was checked against (v{CheckedVersions.NewestChecked(kind)}). " +
+                                  "Self-test shows whether everything still works.", Theme.Faint);
+                }
+                DrawSelfTest(kind, s);
             }
             W.Spacer();
         }
@@ -105,6 +115,32 @@ internal sealed partial class MainWindow
         {
             if (issue.Client == kind)
                 W.TextWrapped(issue.Text, issue.Level == IssueLevel.Error ? Theme.Negative : Theme.Warning);
+        }
+    }
+
+    /// <summary>The Self-test button and the last results: every read UnitySync does, run live. Changes nothing.</summary>
+    private void DrawSelfTest(SyncClientKind kind, ClientSnapshot s)
+    {
+        if (s.Link != ClientLink.Attached)
+        {
+            selfTests.Remove(kind);
+            return;
+        }
+        if (W.SecondaryButton("Self-test##selftest" + kind.Letter()))
+            selfTests[kind] = hub.Get(kind).SelfTest();
+        if (ImGui.IsItemHovered())
+            W.Tooltip("Runs everything UnitySync reads from this client and shows what worked. Changes nothing.");
+        if (!selfTests.TryGetValue(kind, out var results))
+            return;
+        ImGui.SameLine();
+        var failed = results.Count(r => !r.Ok);
+        ImGui.TextColored(failed == 0 ? Theme.Positive : Theme.Negative,
+                          failed == 0 ? "All passed" : $"{failed} of {results.Count} failed");
+        foreach (var r in results)
+        {
+            W.StatusDot(r.Ok ? Theme.Positive : Theme.Negative, false);
+            ImGui.SameLine();
+            W.TextWrapped($"{r.Check}: {r.Detail}", r.Ok ? Theme.Dim : Theme.Negative);
         }
     }
 }

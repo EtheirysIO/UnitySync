@@ -6,40 +6,11 @@ using UnitySync.Interop;
 
 namespace UnitySync.Clients;
 
-/// <summary>Something UnitySync does with a client, checked on its own so a client update only switches off what it broke.</summary>
-internal enum ClientFeature
-{
-    Pause,
-    SyncshellPause,
-    AddRemove,
-    Performance,
-    PerfDetection,
-    AlwaysAllow,
-    Reload,
-    Notes,
-}
-
-internal static class ClientFeatures
-{
-    public static string Label(this ClientFeature f) => f switch
-    {
-        ClientFeature.Pause => "pausing people",
-        ClientFeature.SyncshellPause => "pausing syncshells",
-        ClientFeature.AddRemove => "adding and removing pairs",
-        ClientFeature.Performance => "shared performance limits",
-        ClientFeature.PerfDetection => "seeing its performance auto-pauses",
-        ClientFeature.AlwaysAllow => "always allow",
-        ClientFeature.Reload => "reloading a character",
-        _ => "notes",
-    };
-}
-
 /// <summary>Feature checks, and the actions beyond pausing: reload, notes, always-allow.</summary>
 internal abstract partial class SyncClient
 {
     private Dictionary<ClientFeature, string> missing = [];
-    private bool pairProbed;
-    private bool apiProbed;
+    private bool probed;
     private string? lastLoggedMissing;
 
     /// <summary>Features this version of the client doesn't support, with what was missing. Empty while detached.</summary>
@@ -54,56 +25,49 @@ internal abstract partial class SyncClient
     private void ResetProbe()
     {
         missing = [];
-        pairProbed = false;
-        apiProbed = false;
+        probed = false;
     }
 
     /// <summary>
-    /// Checks every member each feature needs, once per attach (and once more when the first pair shows up: some checks
-    /// need a pair to look at). Read path only, framework thread.
+    /// Checks every member each feature needs (<see cref="ClientRequirements"/>, the same list the nightly client watcher
+    /// checks new releases against), once per attach. Framework thread.
     /// </summary>
-    private void Probe(object? samplePair)
+    private void Probe()
     {
-        if (apiProbed && (pairProbed || samplePair == null))
+        if (probed)
             return;
-        apiProbed = true;
-        pairProbed = samplePair != null;
+        probed = true;
 
         var found = new Dictionary<ClientFeature, string>();
-        void Need(ClientFeature feature, bool ok, string what)
+        var basics = new List<string>();
+        var settingsFound = false;
+        var settingsMissing = new List<string>();
+        foreach (var req in ClientRequirements.For(Kind))
         {
-            if (!ok && !found.ContainsKey(feature))
-                found[feature] = what;
+            var problem = ClientRequirements.Check(req, FindType);
+            if (req.Optional)
+            {
+                if (problem == null)
+                    settingsFound = true;
+                else
+                    settingsMissing.Add(req.ToString());
+            }
+            else if (problem != null && req.Feature is { } feature)
+                found.TryAdd(feature, req.ToString());
+            else if (problem != null)
+                basics.Add(req.ToString());
         }
-
-        var apiType = api?.GetType();
-        Need(ClientFeature.Pause, HasMember(apiType, "UserSetPairPermissions") && FindType("UserPermissionsDto") != null,
-             "ApiController.UserSetPairPermissions");
-        Need(ClientFeature.SyncshellPause,
-             HasMember(apiType, "GroupChangeIndividualPermissionState") && FindType("GroupPairUserPermissionDto") != null,
-             "ApiController.GroupChangeIndividualPermissionState");
-        Need(ClientFeature.AddRemove, HasMember(apiType, "UserAddPair") && HasMember(apiType, "UserRemovePair") && FindType("UserDto") != null,
-             "ApiController.UserAddPair / UserRemovePair");
-        var perfConfig = Reflect.Get(PerformanceService, "Current");
-        Need(ClientFeature.Performance,
-             perfConfig != null && PerformanceFields.For(Kind).Writes.Any(w => Reflect.Has(perfConfig, w.Member)),
-             "PlayerPerformanceConfigService");
-        ProbeClient(samplePair?.GetType(), perfConfig, Need);
+        if (!settingsFound)
+            found.TryAdd(ClientFeature.Performance, "PlayerPerformanceConfigService");
 
         missing = found;
-        var summary = string.Join("; ", found.Select(f => $"{f.Key.Label()} ({f.Value})"));
-        if (found.Count > 0 && summary != lastLoggedMissing)
+        var summary = string.Join("; ", found.Select(f => $"{f.Key.Label()} ({f.Value})")
+                                             .Concat(basics.Select(b => $"basics ({b})"))
+                                             .Concat(settingsMissing.Select(m => $"shared setting skipped ({m})")));
+        if (summary.Length > 0 && summary != lastLoggedMissing)
             Plugin.Log.Warning($"[UnitySync] {Kind.DisplayName()} {Snapshot.Version}: not available: {summary}");
         lastLoggedMissing = summary;
     }
-
-    /// <summary>
-    /// The client's own checks. <paramref name="pairType"/> is null until it has a pair: skip pair checks then (they're
-    /// run again once one shows up).
-    /// </summary>
-    protected abstract void ProbeClient(Type? pairType, object? perfConfig, Action<ClientFeature, bool, string> need);
-
-    protected static bool HasMember(Type? type, string name) => Reflect.HasMember(type, name);
 
     /// <summary>Throws unless this feature is available (attached, members found).</summary>
     private void Require(ClientFeature feature)
@@ -180,12 +144,4 @@ internal abstract partial class SyncClient
             }
         });
     }
-
-    /// <summary>Probe helper for the Mare-style allow lists.</summary>
-    protected void ProbeAllowLists(object? perfConfig, Action<ClientFeature, bool, string> need)
-    {
-        foreach (var list in AllowLists)
-            need(ClientFeature.AlwaysAllow, Reflect.Get(perfConfig, list) is ICollection<string>, $"PlayerPerformanceConfig.{list}");
-    }
-
 }

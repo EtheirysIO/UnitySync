@@ -13,6 +13,9 @@ on:
     paths-ignore:
       - '**.md'
       - 'LICENSE'
+      - '.github/client-versions.json' # the client watcher's record
+      - '.github/workflows/client-watch.yml'
+      - '.github/scripts/watch-clients.ps1'
   pull_request:
     branches: [master]
   workflow_dispatch: # builds and tests the selected ref; never publishes (see the release job's condition)
