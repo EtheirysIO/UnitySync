@@ -8,6 +8,11 @@ on:
   schedule:
     - cron: '17 6 * * *'
   workflow_dispatch:
+    inputs:
+      recheck:
+        description: Check the current versions again (after changing ClientRequirements); no issues, nothing recorded
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -43,9 +48,12 @@ jobs:
 
       - name: Check new client versions
         shell: pwsh
-        run: ./.github/scripts/watch-clients.ps1 -Checker "${{ runner.temp }}/clientcheck/ClientCheck.exe" -OutDir "${{ runner.temp }}/reports"
+        env:
+          RECHECK: ${{ inputs.recheck && 'true' || '' }}
+        run: ./.github/scripts/watch-clients.ps1 -Checker "${{ runner.temp }}/clientcheck/ClientCheck.exe" -OutDir "${{ runner.temp }}/reports" -Recheck:([bool]$env:RECHECK)
 
       - name: Open issues
+        if: ${{ !inputs.recheck }}
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -65,6 +73,7 @@ jobs:
           }
 
       - name: Record checked versions
+        if: ${{ !inputs.recheck }}
         shell: pwsh
         run: |
           git diff --quiet -- .github/client-versions.json

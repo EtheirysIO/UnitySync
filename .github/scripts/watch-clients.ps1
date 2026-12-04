@@ -6,12 +6,16 @@
 
   Writes the reports to -OutDir (one .md per new version, named "<Client> <version> ok|broken|error.md") and updates
   client-versions.json. Exit code 0 even when a client is broken: the workflow turns reports into issues.
+
+  -Recheck: check the current versions even if already checked, and leave client-versions.json alone (after changing
+  ClientRequirements). Exit code 1 then if any client is broken or couldn't be checked.
 #>
 param(
     [Parameter(Mandatory)] [string] $Checker,
     [Parameter(Mandatory)] [string] $OutDir,
     [string] $State = '.github/client-versions.json',
-    [string] $Dalamud = $env:DALAMUD_HOME
+    [string] $Dalamud = $env:DALAMUD_HOME,
+    [switch] $Recheck
 )
 $ErrorActionPreference = 'Stop'
 
@@ -26,6 +30,7 @@ if (Test-Path $State) {
     (Get-Content $State -Raw | ConvertFrom-Json).PSObject.Properties | ForEach-Object { $checked[$_.Name] = $_.Value }
 }
 New-Item -ItemType Directory -Force $OutDir | Out-Null
+$failures = 0
 $work = Join-Path ([IO.Path]::GetTempPath()) "client-watch-$([guid]::NewGuid().ToString('N'))"
 
 foreach ($c in $clients) {
@@ -50,7 +55,7 @@ foreach ($c in $clients) {
 
     foreach ($version in $builds.Keys) {
         $key = "$($c.Kind) $version"
-        if ($checked.ContainsKey($key)) { continue }
+        if ($checked.ContainsKey($key) -and -not $Recheck) { continue }
         $channel = if ($version -eq "$($entry.AssemblyVersion)") { 'stable' } else { 'testing' }
         Write-Host "Checking $key ($channel)"
 
@@ -74,7 +79,13 @@ foreach ($c in $clients) {
         Write-Host $body
         # A download or inspection error is tried again tomorrow; a finished check isn't.
         if ($result -ne 'error') { $checked[$key] = $result }
+        if ($result -ne 'ok') { $failures++ }
     }
+}
+
+if ($Recheck) {
+    Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+    exit ([int]($failures -gt 0))
 }
 
 $sorted = [ordered]@{}
