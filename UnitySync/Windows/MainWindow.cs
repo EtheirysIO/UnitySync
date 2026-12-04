@@ -139,6 +139,7 @@ internal sealed partial class MainWindow : KitWindow
         DrawAddPairModal();
         DrawRemoveModal();
         DrawNoteModal();
+        DrawDeleteBackupModal();
     }
 
     // ---------------------------------------------------------------- client look

@@ -55,6 +55,9 @@ internal sealed partial class SyncHub : IDisposable
     /// <summary>Finding and linking files stored by more than one client.</summary>
     public Health.CacheDedupe Dedupe { get; } = new();
 
+    /// <summary>Compressing your own character's uncompressed textures (with backups).</summary>
+    public Textures.TextureCompressor Textures { get; } = new();
+
     /// <summary>Everyone, merged across clients. Replaced as a whole on each refresh.</summary>
     public IReadOnlyList<Person> People { get; private set; } = [];
 
@@ -70,6 +73,7 @@ internal sealed partial class SyncHub : IDisposable
     {
         Plugin.Framework.Update -= OnUpdate;
         Dedupe.Dispose();
+        Textures.Dispose();
         if (configDirty)
             Plugin.SaveConfig();
     }
@@ -195,24 +199,52 @@ internal sealed partial class SyncHub : IDisposable
                 continue;
             first ??= e;
             name ??= e.PlayerName;
-            note ??= e.Note;
+            note ??= string.IsNullOrWhiteSpace(e.Note) ? null : e.Note;
+            RememberName(kind, e);
             person.Online |= e.Online;
             person.Visible |= e.Visible;
             if (e.Address != 0)
                 addresses.Add(e.Address);
         }
-        person.DisplayName = name ?? note ?? first!.AliasOrUid;
+        // Offline, the clients forget the character's name: use the one UnitySync saw last.
+        name ??= RememberedName(person);
+        // Your nickname (a note) first, then their character name, then their alias or UID.
+        person.DisplayName = note ?? name ?? first!.AliasOrUid;
         person.Subtitle = string.Join("  ·  ", config.Priority.Where(person.Entries.ContainsKey)
                                                      .Select(k => $"{k.Letter()} {person.Entries[k].AliasOrUid}"));
         if (name != null && note != null && note != name)
-            person.Subtitle = $"{note}  ·  {person.Subtitle}";
+            person.Subtitle = $"{name}  ·  {person.Subtitle}";
+        person.CharacterName = name;
 
         foreach (var kind in config.Priority)
         {
             if (Get(kind).Snapshot.Handled.Overlaps(addresses))
                 person.LoadedBy.Add(kind);
         }
-        person.SearchText = $"{person.DisplayName} {note} {person.Subtitle}".ToLowerInvariant();
+        person.SearchText = $"{person.DisplayName} {name} {person.Subtitle}".ToLowerInvariant();
+    }
+
+    /// <summary>Saves the character name a client shows for a pair, so it's still known once they go offline.</summary>
+    private void RememberName(SyncClientKind kind, PairView e)
+    {
+        if (string.IsNullOrWhiteSpace(e.PlayerName))
+            return;
+        var key = Configuration.PairKey(kind, e.Uid);
+        if (config.KnownNames.TryGetValue(key, out var known) && known == e.PlayerName)
+            return;
+        config.KnownNames[key] = e.PlayerName;
+        configDirty = true;
+    }
+
+    private string? RememberedName(Person person)
+    {
+        foreach (var kind in config.Priority)
+        {
+            if (person.Entries.TryGetValue(kind, out var e) &&
+                config.KnownNames.TryGetValue(Configuration.PairKey(kind, e.Uid), out var known))
+                return known;
+        }
+        return null;
     }
 
     // ---------------------------------------------------------------- pausing

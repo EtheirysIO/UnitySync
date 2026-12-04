@@ -58,6 +58,9 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>People (person keys) never auto-paused for performance on any client: kept in each client's own list.</summary>
     public HashSet<string> AlwaysAllow { get; set; } = [];
 
+    /// <summary>"L:UID" → the character name last seen for that pair (the clients forget it while they're offline).</summary>
+    public Dictionary<string, string> KnownNames { get; set; } = new();
+
     /// <summary>Copy a note set on one client to the person's other clients where they have none.</summary>
     public bool CopyNotes { get; set; } = true;
 

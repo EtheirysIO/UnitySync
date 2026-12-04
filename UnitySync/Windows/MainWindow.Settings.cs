@@ -40,6 +40,8 @@ internal sealed partial class MainWindow
         W.Spacer();
         DrawPerformanceCard();
         W.Spacer();
+        DrawTexturesCard();
+        W.Spacer();
 
         var accent = config.Accent;
         var textScale = config.TextScale;

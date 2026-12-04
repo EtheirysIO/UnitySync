@@ -359,6 +359,8 @@ internal sealed partial class MainWindow
             sb.Append("\nPrefers ").Append(pin.DisplayName()).Append('.');
         if (hub.IsAlwaysAllowed(person))
             sb.Append("\nAlways allowed: no performance auto-pause.");
+        if (person.CharacterName is { } character && character != person.DisplayName)
+            sb.Append("\nCharacter: ").Append(character).Append(person.Online ? string.Empty : " (last seen)");
         if (hub.NoteOf(person) is { } note && note != person.DisplayName)
             sb.Append("\nNote: ").Append(note);
         sb.Append("\n\nRight-click for more.");

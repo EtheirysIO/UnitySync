@@ -19,6 +19,9 @@ internal sealed class Person(string key)
 
     public string DisplayName { get; set; } = string.Empty;
 
+    /// <summary>Their character name: live from a client, or the one UnitySync saw last. Null if never seen.</summary>
+    public string? CharacterName { get; set; }
+
     /// <summary>Aliases / UIDs per client, for the second line.</summary>
     public string Subtitle { get; set; } = string.Empty;
 
