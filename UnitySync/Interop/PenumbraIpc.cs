@@ -23,6 +23,16 @@ internal static class PenumbraIpc
         Plugin.PluginInterface.GetIpcSubscriber<string, string, int, bool, Task>("Penumbra.ConvertTextureFile");
     private static readonly ICallGateSubscriber<int, int, object> RedrawSub =
         Plugin.PluginInterface.GetIpcSubscriber<int, int, object>("Penumbra.RedrawObject.V5");
+    private static readonly ICallGateSubscriber<int, (bool, bool, (Guid, string))> CollectionForObjectSub =
+        Plugin.PluginInterface.GetIpcSubscriber<int, (bool, bool, (Guid, string))>("Penumbra.GetCollectionForObject.V5");
+    private static readonly ICallGateSubscriber<Dictionary<Guid, string>> CollectionsSub =
+        Plugin.PluginInterface.GetIpcSubscriber<Dictionary<Guid, string>>("Penumbra.GetCollections.V5");
+    private static readonly ICallGateSubscriber<string, Guid, Dictionary<string, string>, string, int, int> AddTempModSub =
+        Plugin.PluginInterface.GetIpcSubscriber<string, Guid, Dictionary<string, string>, string, int, int>("Penumbra.AddTemporaryMod.V5");
+    private static readonly ICallGateSubscriber<string, Guid, int, int> RemoveTempModSub =
+        Plugin.PluginInterface.GetIpcSubscriber<string, Guid, int, int>("Penumbra.RemoveTemporaryMod.V5");
+
+    private const int Success = 0; // Penumbra.Api.Enums.PenumbraApiEc.Success
 
     /// <summary>Penumbra's mod folder, or null when Penumbra isn't available or has none set.</summary>
     public static string? ModDirectory()
@@ -68,4 +78,82 @@ internal static class PenumbraIpc
             Plugin.Log.Debug(ex, "[UnitySync] Penumbra redraw"); // Penumbra gone: the change shows on the next redraw
         }
     });
+
+    /// <summary>The collection Penumbra uses for the object at this index, or null.</summary>
+    public static Guid? CollectionFor(int objectIndex)
+    {
+        try
+        {
+            var (valid, _, (id, _)) = CollectionForObjectSub.InvokeFunc(objectIndex);
+            return valid && id != Guid.Empty ? id : null;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning($"[UnitySync] Penumbra GetCollectionForObject failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether this is one of Penumbra's installed collections (yours, the default, any you made), as opposed to a
+    /// temporary one a plugin made (a sync client's for a pair). Null when Penumbra can't say.
+    /// </summary>
+    public static bool? IsInstalledCollection(Guid id)
+    {
+        try
+        {
+            return CollectionsSub.InvokeFunc().ContainsKey(id);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning($"[UnitySync] Penumbra GetCollections failed: {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Puts a temporary mod (game path → file) on one collection, replacing an earlier one with the same tag and priority.
+    /// True when Penumbra took it.
+    /// </summary>
+    public static bool SetTemporaryMod(string tag, Guid collection, Dictionary<string, string> paths, int priority)
+    {
+        try
+        {
+            RemoveTempModSub.InvokeFunc(tag, collection, priority);
+            var result = AddTempModSub.InvokeFunc(tag, collection, paths, string.Empty, priority);
+            if (result != Success)
+                Plugin.Log.Warning($"[UnitySync] Penumbra AddTemporaryMod refused: code {result}.");
+            return result == Success;
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Warning($"[UnitySync] Penumbra AddTemporaryMod failed: {ex.Message}");
+            return false;
+        }
+    }
+
+    public static void RemoveTemporaryMod(string tag, Guid collection, int priority)
+    {
+        try
+        {
+            RemoveTempModSub.InvokeFunc(tag, collection, priority);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "[UnitySync] Penumbra IPC");
+        }
+    }
+
+    /// <summary>Redraws one object (its files are loaded again). Framework thread.</summary>
+    public static void Redraw(int objectIndex)
+    {
+        try
+        {
+            RedrawSub.InvokeAction(objectIndex, RedrawNormal);
+        }
+        catch (Exception ex)
+        {
+            Plugin.Log.Debug(ex, "[UnitySync] Penumbra redraw");
+        }
+    }
 }

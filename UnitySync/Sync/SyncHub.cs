@@ -35,6 +35,8 @@ internal sealed partial class SyncHub : IDisposable
         Clients = [new PlayerSyncClient(), new LightlessClient(), new SnowcloakClient()];
         Autopilot = new Autopilot(this, config, Activity);
         Performance = new PerformanceSync(this, config, Activity);
+        Mute = new Audio.SoundMute(config, this);
+        Sounds = new Audio.SoundWatch(config, this);
         Plugin.Framework.Update += OnUpdate;
     }
 
@@ -57,6 +59,12 @@ internal sealed partial class SyncHub : IDisposable
     /// <summary>Compressing your own character's uncompressed textures (with backups).</summary>
     public Textures.TextureCompressor Textures { get; } = new();
 
+    /// <summary>Who plays custom sounds near you.</summary>
+    public Audio.SoundWatch Sounds { get; }
+
+    /// <summary>Whose long sounds are muted.</summary>
+    public Audio.SoundMute Mute { get; }
+
     /// <summary>Everyone, merged across clients. Replaced as a whole on each refresh.</summary>
     public IReadOnlyList<Person> People { get; private set; } = [];
 
@@ -78,6 +86,8 @@ internal sealed partial class SyncHub : IDisposable
     {
         Plugin.Framework.Update -= OnUpdate;
         Dedupe.Dispose();
+        Sounds.Dispose();
+        Mute.Dispose();
         Textures.Dispose();
         if (configDirty)
             Plugin.SaveConfig();
@@ -280,6 +290,23 @@ internal sealed partial class SyncHub : IDisposable
         Activity.Add(ActivityKind.Manual, person.DisplayName,
                      managed ? "Handed back to UnitySync." : "Taken over by hand: UnitySync will leave their pauses alone.");
         RefreshSoon();
+    }
+
+    /// <summary>
+    /// Pauses someone on every client that's loading them or could (by hand: UnitySync won't undo it). For the Sounds page:
+    /// stops whatever they're playing. Returns the clients paused on.
+    /// </summary>
+    public List<SyncClientKind> PauseEverywhere(Person person)
+    {
+        var paused = new List<SyncClientKind>();
+        foreach (var (kind, e) in person.Entries)
+        {
+            if (e.WePaused || IsPending(kind, e.Uid) || !Get(kind).CanDo(ClientFeature.Pause))
+                continue;
+            SetPausedByHand(person, kind, true);
+            paused.Add(kind);
+        }
+        return paused;
     }
 
     /// <summary>

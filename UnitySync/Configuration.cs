@@ -33,6 +33,18 @@ public sealed class Configuration : IPluginConfiguration
     /// <summary>Print what the first check after loading did (and show the details).</summary>
     public bool StartupReport { get; set; } = true;
 
+    /// <summary>Keep track of who plays long custom sounds near you (the Sounds page).</summary>
+    public bool SoundWatch { get; set; } = true;
+
+    /// <summary>Say in chat when someone starts a long custom sound.</summary>
+    public bool SoundChat { get; set; } = true;
+
+    /// <summary>What counts as long: shorter sounds (footsteps, spell effects) are ignored entirely.</summary>
+    public int SoundMinSeconds { get; set; } = 20;
+
+    /// <summary>People (character keys) whose long sounds are muted, with the sounds (game path → their file).</summary>
+    public Dictionary<string, Audio.MutedPerson> MutedSounds { get; set; } = new();
+
     /// <summary>The performance limits kept the same on every client (when enabled).</summary>
     public SharedPerformance Performance { get; set; } = new();
 

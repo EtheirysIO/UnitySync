@@ -77,8 +77,12 @@ internal sealed class CacheDedupe : BackgroundJob
     /// <summary>Last scan: files listed, files that could have a twin, and what it had to read (the rest was remembered).</summary>
     public int ListedFiles { get; private set; }
 
+    /// <summary>Last scan: files listed per client's cache folder.</summary>
+    public Dictionary<SyncClientKind, int> ListedByClient { get; private set; } = [];
+
     public int ComparedFiles { get; private set; }
-    public int OpenedFiles { get; private set; }
+    /// <summary>Files new or changed since the last scan (looked at again).</summary>
+    public int NewFiles { get; private set; }
     public long ReadBytes { get; private set; }
     public TimeSpan ScanTime { get; private set; }
 
@@ -139,19 +143,21 @@ internal sealed class CacheDedupe : BackgroundJob
         var started = DateTime.UtcNow;
         var cache = Memory;
         long readBytes = 0;
-        var opened = 0;
 
         // 1. List: name, size and write time straight from the directory listing.
         var cutoff = (DateTime.UtcNow - Settled).Ticks;
         var listed = new List<Listed>();
         var allPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var listedByClient = new Dictionary<SyncClientKind, int>();
         for (var rank = 0; rank < folders.Count; rank++)
         {
             var (client, folder) = folders[rank];
             foreach (var (path, size, ticks) in List(folder))
             {
                 token.ThrowIfCancellationRequested();
-                allPaths.Add(path);
+                if (!allPaths.Add(path))
+                    continue; // two clients pointed at one folder: CacheHealth reports that
+                listedByClient[client] = listedByClient.GetValueOrDefault(client) + 1;
                 if (size > 0 && ticks <= cutoff)
                     listed.Add(new Listed(client, rank, path, size, ticks));
             }
@@ -179,11 +185,9 @@ internal sealed class CacheDedupe : BackgroundJob
         var identified = RunEach(unknown, threads, token, name =>
         {
             Step();
-            using var stream = SharedFiles.OpenRead(name.Path, 1, FileOptions.None);
-            // Changed since it was listed (still being written): next scan.
-            return FileId.Of(stream, out var size, out _) is { } id && size == name.Size ? id : (FileId?)null;
+            // Attributes only: no contents opened. Changed since it was listed (still being written): next scan.
+            return FileId.Of(name.Path, out var size, out _) is { } id && size == name.Size ? id : (FileId?)null;
         });
-        opened += unknown.Count;
         for (var i = 0; i < unknown.Count; i++)
         {
             if (identified[i] is { } id)
@@ -225,7 +229,6 @@ internal sealed class CacheDedupe : BackgroundJob
             Interlocked.Add(ref readBytes, 2 * SampleHalf);
             return true;
         });
-        opened += toSample.Count;
         foreach (var group in groups.Where(g => g[0].Size > 2 * SampleHalf))
         {
             // Read whole only files that start and end like another file some other client has.
@@ -246,7 +249,6 @@ internal sealed class CacheDedupe : BackgroundJob
             Interlocked.Add(ref readBytes, file.Size);
             return true;
         });
-        opened += toHash.Count;
 
         // 7. Remember everything learned, per name; forget files that are gone.
         foreach (var file in groups.SelectMany(g => g))
@@ -305,8 +307,9 @@ internal sealed class CacheDedupe : BackgroundJob
         OtherDriveBytes = otherDrive;
         BytesByClient = byClient;
         ListedFiles = allPaths.Count;
+        ListedByClient = listedByClient;
         ComparedFiles = candidates.Count;
-        OpenedFiles = opened;
+        NewFiles = unknown.Count;
         ReadBytes = readBytes;
         ScanTime = DateTime.UtcNow - started;
         LinkedBytes = 0;
@@ -493,8 +496,7 @@ internal sealed class CacheDedupe : BackgroundJob
 
     private static bool Unchanged(DuplicateCopy file, long size)
     {
-        using var stream = SharedFiles.OpenRead(file.Path, 1, FileOptions.None);
-        return FileId.Of(stream, out var nowSize, out var nowWrite) is { } id && id.SameFile(file.Id) && nowSize == size &&
+        return FileId.Of(file.Path, out var nowSize, out var nowWrite) is { } id && id.SameFile(file.Id) && nowSize == size &&
                nowWrite.Ticks == file.WriteTicks;
     }
 }

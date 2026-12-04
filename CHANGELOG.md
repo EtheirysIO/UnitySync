@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.2.0
+
+- Sounds page (`/usync sounds`): who near you is playing a long custom sound (music, a modded emote), which sound and
+  how long it is, with an optional chat line. Short sounds (footsteps, spell effects) are ignored.
+- Mute sounds: silences someone's long sounds without pausing them; everything else of theirs stays loaded. Unmute
+  from the Muted list on the Sounds page.
+- Duplicate files: the result counts files, not reads, and shows how many each client's cache listed. First scans are
+  faster (files are identified without being opened for reading).
+
 ## 1.0.1.0
 
 - Duplicate files: scans remember what they read, so a scan after the first only reads new files (seconds instead of

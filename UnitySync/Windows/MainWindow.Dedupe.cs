@@ -74,9 +74,13 @@ internal sealed partial class MainWindow
             if (dedupe.AlreadySharedBytes > 0)
                 W.TextWrapped($"{Format.Bytes(dedupe.AlreadySharedBytes)} already shared from before.", Theme.Faint);
         }
-        W.TextWrapped($"Checked {dedupe.ListedFiles:N0} files in {dedupe.ScanTime.TotalSeconds:0.#} s: " +
-                      (dedupe.OpenedFiles == 0 ? "nothing new to read."
-                                               : $"read {dedupe.OpenedFiles:N0} new or changed ({Format.Bytes(dedupe.ReadBytes)}), the rest remembered."),
+        var took = dedupe.ScanTime.TotalSeconds < 60 ? $"{dedupe.ScanTime.TotalSeconds:0.#} s" : $"{(int)dedupe.ScanTime.TotalMinutes} min {dedupe.ScanTime.Seconds} s";
+        var perClient = string.Join(", ", config.Priority.Where(dedupe.ListedByClient.ContainsKey)
+                                                         .Select(k => $"{k.DisplayName()} {dedupe.ListedByClient[k]:N0}"));
+        W.TextWrapped($"Checked {dedupe.ListedFiles:N0} files ({perClient}) in {took}: " +
+                      (dedupe.NewFiles == 0 && dedupe.ReadBytes == 0
+                          ? "nothing new, nothing read."
+                          : $"{dedupe.NewFiles:N0} new or changed, {Format.Bytes(dedupe.ReadBytes)} read. The rest was remembered."),
                       Theme.Faint);
         if (dedupe.OtherDriveBytes > 0)
             W.TextWrapped($"{Format.Bytes(dedupe.OtherDriveBytes)} more are duplicates on different drives, which can't share a file. " +

@@ -18,6 +18,7 @@ public sealed class Plugin : IDalamudPlugin
     [PluginService] internal static IObjectTable Objects { get; private set; } = null!;
     [PluginService] internal static ITextureProvider TextureProvider { get; private set; } = null!;
     [PluginService] internal static IChatGui Chat { get; private set; } = null!;
+    [PluginService] internal static ITargetManager Targets { get; private set; } = null!;
 
     private const string CommandName = "/unitysync";
     private const string ShortCommandName = "/usync";
@@ -43,7 +44,8 @@ public sealed class Plugin : IDalamudPlugin
 
         CommandManager.AddHandler(CommandName, new CommandInfo(OnCommand)
         {
-            HelpMessage = "Open UnitySync. \"/unitysync config\" opens its settings, \"/unitysync activity\" what it did.",
+            HelpMessage = "Open UnitySync. \"/unitysync config\" opens its settings, \"/unitysync activity\" what it did, " +
+                          "\"/unitysync sounds\" who played custom sounds near you.",
         });
         CommandManager.AddHandler(ShortCommandName, new CommandInfo(OnCommand)
         {
@@ -90,6 +92,9 @@ public sealed class Plugin : IDalamudPlugin
                 break;
             case "activity" or "report":
                 mainWindow.ShowActivity();
+                break;
+            case "sounds" or "sound":
+                mainWindow.ShowSounds();
                 break;
             default:
                 mainWindow.ToggleMain();

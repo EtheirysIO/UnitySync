@@ -11,11 +11,11 @@ namespace UnitySync.Windows;
 
 /// <summary>
 /// The main window: the phys1ksUI shell in its slim rail layout, sized like the sync clients' own windows. Pages:
-/// People and Syncshells (all three clients merged, marked L / P / S), Activity, Clients and Settings.
+/// People and Syncshells (all three clients merged, marked L / P / S), Sounds, Activity, Clients and Settings.
 /// </summary>
 internal sealed partial class MainWindow : KitWindow
 {
-    private enum Page { People, Syncshells, Activity, Clients, Settings }
+    private enum Page { People, Syncshells, Sounds, Activity, Clients, Settings }
 
     private readonly SyncHub hub;
     private readonly Configuration config;
@@ -35,6 +35,14 @@ internal sealed partial class MainWindow : KitWindow
 
     /// <summary>Opens the window on Settings (the installer's gear, /unitysync config), or closes it if it's showing.</summary>
     internal void ToggleSettings() => Toggle(Page.Settings);
+
+    /// <summary>Opens the window on Sounds (/unitysync sounds).</summary>
+    internal void ShowSounds()
+    {
+        IsOpen = true;
+        page = Page.Sounds;
+        Expand();
+    }
 
     /// <summary>Opens the window on Activity (where the startup report is).</summary>
     internal void ShowActivity()
@@ -73,6 +81,7 @@ internal sealed partial class MainWindow : KitWindow
     {
         Nav(Page.People, FontAwesomeIcon.User, PeopleNavTooltip());
         Nav(Page.Syncshells, FontAwesomeIcon.Users, "Syncshells");
+        Nav(Page.Sounds, FontAwesomeIcon.VolumeUp, "Sounds: who played custom sounds near you");
         Nav(Page.Activity, FontAwesomeIcon.History, "Activity: what UnitySync did");
         Nav(Page.Clients, FontAwesomeIcon.Plug, "Clients");
         W.Spacer();
@@ -115,6 +124,9 @@ internal sealed partial class MainWindow : KitWindow
                 break;
             case Page.Syncshells:
                 DrawSyncshells();
+                break;
+            case Page.Sounds:
+                DrawSounds();
                 break;
             case Page.Activity:
                 DrawActivity();

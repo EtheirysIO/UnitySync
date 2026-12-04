@@ -31,10 +31,13 @@ folder).
   drive. Can replace duplicate files across the caches with hard links.
 - **Your textures.** Finds uncompressed textures in your own mods (what you wear, or everything) and compresses them
   with Penumbra, backing up every original first.
+- **Who's playing that sound.** When someone near you plays custom music or a modded emote sound, the Sounds page
+  (and optionally chat) shows who, which sound and how long it is, with buttons to target them, mute just their
+  sounds (they stay loaded), or pause them.
 - Add or remove a pair on any client, reload a person, startup report in chat.
 
 Commands: `/unitysync` (or `/usync`) opens the window; `/unitysync config` the settings; `/unitysync activity` what it
-did.
+did; `/unitysync sounds` who played custom sounds near you.
 
 ## Install
 

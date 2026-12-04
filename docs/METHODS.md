@@ -170,6 +170,42 @@ index, size and write time: a client replacing a file gives the name a new file,
 links to a temporary name, then moves it over the copy in one step. Anything changed or open is skipped. Linked copies
 are remembered as the kept file, so the next scan doesn't read them.
 
+## Who is playing a sound (`Audio/SoundWatch.cs`, `Audio/SoundFile.cs`)
+
+Penumbra's `Penumbra.GameObjectResourcePathResolved` event reports every file it swaps in for a specific character
+(the character, the game path asked for, the file used instead). UnitySync keeps the `.scd` ones (sounds): a custom
+sound on someone is their mod's file in place of the game's, so this catches modded music and emote sounds and who they
+came from. The game's own sounds aren't swapped and never show up. A minion or mount's sound is put on its owner. The
+character is matched to a person through the addresses the clients report for their pairs.
+
+Only long sounds are kept (20 seconds or more by default: music, not footsteps or spell effects). Each sound file's
+length is read once, in the background; after that a short file is dropped as soon as it's reported, before anything
+else is done with it. The event comes on the thread that loaded the file: it's a suffix check there, and sounds are
+queued for the framework thread. A sound is noted when it loads, so one replayed while still loaded may not be reported
+again.
+
+A sound's length comes from the `.scd` headers, without decoding: the u16 at 0x32 is the number of audio entries and the
+u32 at 0x3C their offset table; each entry starts with data size, channels, sample rate, codec, loop start and loop end.
+Ogg Vorbis (codec 6) lengths come from the last Ogg page's sample position, MS-ADPCM (12) and PCM (1) from the data
+size. A loop end means the sound loops.
+
+"Pause them" pauses the person on every client by hand, like a badge click on the People page.
+
+"Mute sounds" (`Audio/SoundMute.cs`, `Audio/SilentSound.cs`) silences someone's long sounds and leaves them loaded. A
+Penumbra temporary mod (`Penumbra.AddTemporaryMod.V5`, tag "UnitySync: muted sounds", priority 100, above the sync
+clients' own files at 0) goes on their collection (`Penumbra.GetCollectionForObject.V5`) and redirects each of their
+long sounds to a silent copy of their file. The copy is made in place: every audio entry is overwritten with one
+block of silent MS-ADPCM (same channels and sample rate, no loop) and the rest of that entry's data zeroed, so the
+file's size, offsets and sound tables stay exactly the same. Copies are kept in the plugin config folder, one per
+source file.
+
+It's only applied while the person is loaded by a sync client and their collection is a temporary one (not in
+`Penumbra.GetCollections.V5`, which lists the installed collections: yours, the default, any you made): never on a
+shared collection, where it would mute the sound for everyone. When the client gives them
+a new collection, the mod goes on the new one; new long sounds from a muted person are added. Their character is
+redrawn when something new is muted, which stops a sound that's playing. Unmuting, or unloading UnitySync, removes
+the mod.
+
 ## Compressing your own textures (`Textures/TextureCompressor.cs`)
 
 Through Penumbra's IPC only:
