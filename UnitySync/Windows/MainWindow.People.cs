@@ -31,6 +31,7 @@ internal sealed partial class MainWindow
 
     private void DrawPeople()
     {
+        DrawIdentities();
         var plusW = ImGui.GetFrameHeight();
         W.SearchBox("##peoplesearch", ref peopleSearch, "Search...", W.Avail() - plusW - ImGui.GetStyle().ItemSpacing.X);
         ImGui.SameLine();

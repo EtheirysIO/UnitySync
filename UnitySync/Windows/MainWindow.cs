@@ -66,7 +66,8 @@ internal sealed partial class MainWindow : KitWindow
 
     protected override bool Colorblind => config.Colorblind;
 
-    protected override string PageTitle => page.ToString();
+    // The home page carries the plugin's name, like the clients' own windows; the others say where you are.
+    protected override string PageTitle => page == Page.People ? "UnitySync" : page.ToString();
 
     protected override void DrawSidebarNav()
     {

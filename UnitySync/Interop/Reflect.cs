@@ -57,6 +57,14 @@ internal static class Reflect
 
     public static bool Has(object? target, string name) => target != null && FindMember(target.GetType(), name) != null;
 
+    /// <summary>The declared type of a property or field (null when missing): works when the value itself is null.</summary>
+    public static Type? MemberType(object? target, string name) => target == null ? null : FindMember(target.GetType(), name) switch
+    {
+        PropertyInfo p => p.PropertyType,
+        FieldInfo f => f.FieldType,
+        _ => null,
+    };
+
     private static MemberInfo? FindMember(Type type, string name) =>
         Members.GetOrAdd((type, name), static key =>
         {

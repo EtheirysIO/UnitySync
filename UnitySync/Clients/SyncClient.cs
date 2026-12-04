@@ -233,14 +233,18 @@ internal abstract partial class SyncClient
     {
         if (Snapshot.Link != ClientLink.Attached || Reflect.Get(PerformanceService, "Current") is not { } current)
             return null;
+        var main = Reflect.Get(MainConfigService, "Current");
         var values = new Dictionary<PerfSetting, object>();
         foreach (var (setting, read) in PerformanceFields.For(Kind).Reads)
         {
-            if (read(member => Reflect.Get(current, member)) is { } v)
+            if (read(member => PerformanceFields.IsMain(member, out var name) ? Reflect.Get(main, name) : Reflect.Get(current, member)) is { } v)
                 values[setting] = v;
         }
         return values;
     }
+
+    /// <summary>The client's main settings service (MareConfigService / LightlessConfigService / SnowcloakConfigService).</summary>
+    protected object? MainConfigService => ResolveService(PerformanceFields.MainService(Kind));
 
     /// <summary>
     /// Writes the shared values into the client's live settings and has the client save them. Only what differs is
@@ -249,28 +253,40 @@ internal abstract partial class SyncClient
     public List<PerfSetting> WritePerformance(SharedPerformance shared)
     {
         var changed = new List<PerfSetting>();
-        var service = PerformanceService;
-        if (Snapshot.Link != ClientLink.Attached || Reflect.Get(service, "Current") is not { } current)
+        var perfService = PerformanceService;
+        if (Snapshot.Link != ClientLink.Attached || Reflect.Get(perfService, "Current") is not { } perf)
             return changed;
-        var writes = new List<(string Member, object Value)>();
+        var mainService = MainConfigService;
+        var main = Reflect.Get(mainService, "Current");
+        var perfWrites = new List<(string Member, object Value)>();
+        var mainWrites = new List<(string Member, object Value)>();
         foreach (var write in PerformanceFields.For(Kind).Writes)
         {
-            if (Reflect.Get(current, write.Member) is not { } have)
+            var isMain = PerformanceFields.IsMain(write.Member, out var member);
+            var target = isMain ? main : perf;
+            if (Reflect.MemberType(target, member) is not { } type)
                 continue; // this version of the client doesn't have it
-            if (PerformanceFields.ConvertTo(write.Want(shared), have.GetType()) is not { } want || have.Equals(want))
+            if (PerformanceFields.ConvertTo(write.Want(shared), type) is not { } want || Equals(Reflect.Get(target, member), want))
                 continue;
-            writes.Add((write.Member, want));
+            (isMain ? mainWrites : perfWrites).Add((member, want));
             if (!changed.Contains(write.Setting))
                 changed.Add(write.Setting);
         }
-        if (writes.Count == 0)
-            return changed;
-        SavePerformance(service!, config =>
-        {
-            foreach (var (member, value) in writes)
-                Reflect.Set(config, member, value);
-        });
+        Apply(perfService!, perfWrites);
+        if (mainService != null)
+            Apply(mainService, mainWrites);
         return changed;
+
+        void Apply(object service, List<(string Member, object Value)> writes)
+        {
+            if (writes.Count == 0)
+                return;
+            SavePerformance(service, config =>
+            {
+                foreach (var (m, value) in writes)
+                    Reflect.Set(config, m, value);
+            });
+        }
     }
 
     /// <summary>Runs <paramref name="apply"/> on the client's performance config and saves it the client's way.</summary>
@@ -388,7 +404,7 @@ internal abstract partial class SyncClient
 
         Probe(samplePair);
         return new ClientSnapshot(Kind, ClientLink.Attached, version, null, state, connected, uid, displayName,
-                                  pairs, groups, ReadHandled());
+                                  pairs, groups, ReadHandled(), Reflect.Get(api, "OnlineUsers") is int online ? online : 0);
     }
 
     /// <summary>The characters the client is applying mods to right now (its public GetHandledAddresses IPC).</summary>

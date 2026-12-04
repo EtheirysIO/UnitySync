@@ -73,7 +73,9 @@ internal sealed record ClientSnapshot(
     string? DisplayName,
     IReadOnlyList<PairView> Pairs,
     IReadOnlyList<GroupView> Groups,
-    IReadOnlySet<nint> Handled)
+    IReadOnlySet<nint> Handled,
+    // Users online on the client's server (0 when unknown).
+    int OnlineUsers = 0)
 {
     public static ClientSnapshot Empty(SyncClientKind kind, ClientLink link, Version? version = null, string? error = null) =>
         new(kind, link, version, error, link switch

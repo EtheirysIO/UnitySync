@@ -16,7 +16,7 @@ internal sealed partial class MainWindow
     {
         var shared = config.Performance;
         var perf = hub.Performance;
-        using var card = W.Card("perf", "Performance limits", shared.Enabled ? "shared" : null);
+        using var card = W.Card("perf", "Performance", shared.Enabled ? "shared" : null);
 
         var enabled = shared.Enabled;
         if (W.Toggle("Same limits on every client##perfshared", ref enabled))
@@ -88,6 +88,23 @@ internal sealed partial class MainWindow
             else
                 changed |= NumberRow("Above normal max", "##perfpct", shared.HeightPercent, 100, 1000, 10, "%",
                                      v => shared.HeightPercent = v, shared.HeightPause);
+            W.Spacer();
+            var reduce = shared.ReduceTextures;
+            if (W.Toggle("Lighter textures for other people##perfreduce", ref reduce,
+                         tooltip: "PlayerSync: use the server's compressed versions.\nLightless: downscale big textures to 2048 and compress uncompressed ones.\n" +
+                                  "Snowcloak: shrink downloaded textures.\nLess VRAM and faster loading in crowds; textures are a little less sharp."))
+            {
+                shared.ReduceTextures = reduce;
+                changed = true;
+            }
+            var compact = shared.CompactCache;
+            if (W.Toggle("Compress the cache on disk##perfcompact", ref compact,
+                         tooltip: "Each client's file compactor: Windows stores the cache files compressed. Saves disk space for a little CPU. " +
+                                  "Applies to files downloaded from now on. Not for Linux/Wine."))
+            {
+                shared.CompactCache = compact;
+                changed = true;
+            }
             if (changed)
                 perf.Changed();
         }
