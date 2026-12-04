@@ -5,28 +5,6 @@ using UnitySync.Clients;
 
 namespace UnitySync.Sync;
 
-/// <summary>What the first check after loading found and did.</summary>
-internal sealed class StartupReport
-{
-    public DateTime Time { get; } = DateTime.Now;
-
-    /// <summary>People seen on two or more clients (the ones UnitySync looks after).</summary>
-    public int MultiClient { get; set; }
-
-    /// <summary>People that were syncing on more than one client at once, and what was done.</summary>
-    public List<(string Person, SyncClientKind Kept, List<SyncClientKind> Paused)> Deduped { get; } = [];
-
-    /// <summary>People nearby with nothing syncing, handed to another client.</summary>
-    public List<(string Person, SyncClientKind To)> FailedOver { get; } = [];
-
-    /// <summary>Clients that weren't connected when the check ran.</summary>
-    public List<SyncClientKind> Missing { get; } = [];
-
-    public bool AutoManageOff { get; set; }
-
-    public int PausedCount => Deduped.Sum(d => d.Paused.Count);
-}
-
 /// <summary>
 /// Keeps every person on exactly one client, by priority (their preferred client first, when set), and treats the others as failovers:
 /// <list type="number">
@@ -345,5 +323,5 @@ internal sealed class Autopilot(SyncHub hub, Configuration config, ActivityLog l
     }
 
     private static string Names(IEnumerable<SyncClientKind> kinds) =>
-        string.Join(" and ", kinds.Select(k => k.DisplayName()));
+        SyncClients.Names(kinds, " and ");
 }

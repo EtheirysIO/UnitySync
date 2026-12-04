@@ -2,12 +2,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Threading;
-using System.Threading.Tasks;
-using Microsoft.Win32.SafeHandles;
 using UnitySync.Clients;
+using UnitySync.Common;
 
 namespace UnitySync.Health;
 
@@ -31,23 +29,14 @@ internal sealed record DuplicateSet(long Size, SyncClientKind MasterClient, stri
 /// SHA-256). Safe because the clients never write into an existing cache file: they write a temp file and move it into
 /// place, which replaces just that client's name. A client deleting its copy only removes its name.
 /// </summary>
-internal sealed class CacheDedupe : IDisposable
+internal sealed class CacheDedupe : BackgroundJob
 {
     /// <summary>Files changed this recently may still be downloading: left alone.</summary>
     private static readonly TimeSpan Settled = TimeSpan.FromMinutes(2);
 
-    private readonly CancellationTokenSource cts = new();
-    private readonly object gate = new();
-    private Task? work;
+    private volatile DedupeState state;
 
-    public DedupeState State { get; private set; }
-
-    /// <summary>Files looked at (scanning) or copies handled (linking), and the total, for the progress bar.</summary>
-    public int Done => done;
-    public int Total { get; private set; }
-    private int done;
-
-    public string? Error { get; private set; }
+    public DedupeState State => state;
 
     public DateTime? FinishedAt { get; private set; }
 
@@ -71,64 +60,25 @@ internal sealed class CacheDedupe : IDisposable
     public int LinkedFiles { get; private set; }
     public int SkippedFiles { get; private set; }
 
-    public bool Busy => State is DedupeState.Scanning or DedupeState.Linking;
+    protected override string Name => "cache dedupe";
+
+    protected override void OnFailed() => state = DedupeState.Failed;
 
     /// <summary>Starts a scan of these folders, given best client first. Framework thread.</summary>
-    public void Scan(IReadOnlyList<(SyncClientKind Client, string Folder)> folders)
-    {
-        lock (gate)
-        {
-            if (Busy)
-                return;
-            State = DedupeState.Scanning;
-            Error = null;
-            done = 0;
-            Total = 0;
-            work = RunLowPriority(() => DoScan(folders, cts.Token));
-        }
-    }
+    public void Scan(IReadOnlyList<(SyncClientKind Client, string Folder)> folders) =>
+        Start(token => DoScan(folders, token), () => state = DedupeState.Scanning);
 
     /// <summary>Links every copy found by the last scan. Framework thread.</summary>
     public void Link()
     {
-        lock (gate)
+        if (Busy || State != DedupeState.Scanned || Sets.Count == 0)
+            return;
+        var total = Sets.Sum(s => s.Copies.Count);
+        Start(DoLink, () =>
         {
-            if (Busy || State != DedupeState.Scanned || Sets.Count == 0)
-                return;
-            State = DedupeState.Linking;
-            done = 0;
-            Total = Sets.Sum(s => s.Copies.Count);
-            work = RunLowPriority(() => DoLink(cts.Token));
-        }
-    }
-
-    private Task RunLowPriority(Action action)
-    {
-        var tcs = new TaskCompletionSource();
-        var thread = new Thread(() =>
-        {
-            try
-            {
-                action();
-            }
-            catch (OperationCanceledException)
-            {
-            }
-            catch (Exception ex)
-            {
-                Error = ex.Message;
-                State = DedupeState.Failed;
-                Plugin.Log.Error(ex, "[UnitySync] Cache dedupe failed");
-            }
-            tcs.TrySetResult();
-        })
-        {
-            IsBackground = true,
-            Priority = ThreadPriority.BelowNormal,
-            Name = "UnitySync cache dedupe",
-        };
-        thread.Start();
-        return tcs.Task;
+            state = DedupeState.Linking;
+            SetTotal(total);
+        });
     }
 
     // ---------------------------------------------------------------- scan
@@ -155,7 +105,7 @@ internal sealed class CacheDedupe : IDisposable
 
         // Only sizes stored by two or more clients can be duplicates across clients.
         var groups = bySize.Values.Where(g => g.Select(c => c.Client).Distinct().Count() > 1).ToList();
-        Total = groups.Sum(g => g.Count);
+        SetTotal(groups.Sum(g => g.Count));
 
         var sets = new List<DuplicateSet>();
         long dupBytes = 0, sharedBytes = 0, otherDrive = 0;
@@ -167,7 +117,7 @@ internal sealed class CacheDedupe : IDisposable
             foreach (var file in group)
             {
                 token.ThrowIfCancellationRequested();
-                Interlocked.Increment(ref done);
+                Step();
                 if (FileId.Of(file.Path) is not { } id || Hash(file.Path) is not { } hash)
                     continue;
                 if (!byHash.TryGetValue(hash, out var same))
@@ -212,62 +162,23 @@ internal sealed class CacheDedupe : IDisposable
         LinkedFiles = 0;
         SkippedFiles = 0;
         FinishedAt = DateTime.Now;
-        State = DedupeState.Scanned;
+        state = DedupeState.Scanned;
     }
 
-    /// <summary>The cache's files: everything below the folder except dot folders (the clients' own bookkeeping) and temp/download folders.</summary>
-    private static IEnumerable<FileInfo> EnumerateCache(string folder)
-    {
-        var root = new DirectoryInfo(folder);
-        if (!root.Exists)
-            yield break;
-        var pending = new Stack<DirectoryInfo>();
-        pending.Push(root);
-        while (pending.Count > 0)
-        {
-            var dir = pending.Pop();
-            FileSystemInfo[] entries;
-            try
-            {
-                entries = dir.GetFileSystemInfos();
-            }
-            catch (IOException)
-            {
-                continue;
-            }
-            catch (UnauthorizedAccessException)
-            {
-                continue;
-            }
-            foreach (var entry in entries)
-            {
-                if (entry is DirectoryInfo sub)
-                {
-                    if (!sub.Name.StartsWith('.') && !sub.Name.Equals("downloads", StringComparison.OrdinalIgnoreCase) &&
-                        (sub.Attributes & FileAttributes.ReparsePoint) == 0)
-                        pending.Push(sub);
-                }
-                else if (entry is FileInfo file)
-                    yield return file;
-            }
-        }
-    }
+    /// <summary>The cache's files, without temp and download folders (dot folders, the clients' own bookkeeping, are skipped too).</summary>
+    private static IEnumerable<FileInfo> EnumerateCache(string folder) =>
+        SharedFiles.Walk(folder, dir => dir.Name.Equals("downloads", StringComparison.OrdinalIgnoreCase));
 
     private static string? Hash(string path)
     {
         try
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, 1 << 20,
-                                              FileOptions.SequentialScan);
+            using var stream = SharedFiles.OpenRead(path, 1 << 20, FileOptions.SequentialScan);
             return Convert.ToHexString(SHA256.HashData(stream));
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null; // deleted or locked meanwhile
-        }
-        catch (UnauthorizedAccessException)
-        {
-            return null;
         }
     }
 
@@ -282,7 +193,7 @@ internal sealed class CacheDedupe : IDisposable
             foreach (var (_, copy) in set.Copies)
             {
                 token.ThrowIfCancellationRequested();
-                Interlocked.Increment(ref done);
+                Step();
                 if (LinkOne(set, copy))
                 {
                     linked++;
@@ -297,7 +208,7 @@ internal sealed class CacheDedupe : IDisposable
         SkippedFiles = skipped;
         Sets = [];
         FinishedAt = DateTime.Now;
-        State = DedupeState.Linked;
+        state = DedupeState.Linked;
     }
 
     /// <summary>
@@ -321,7 +232,7 @@ internal sealed class CacheDedupe : IDisposable
 
             if (File.Exists(temp))
                 File.Delete(temp);
-            if (!CreateHardLinkW(temp, set.Master, IntPtr.Zero))
+            if (!NativeFiles.CreateHardLink(temp, set.Master))
                 return false;
             File.Move(temp, copy, overwrite: true);
             return true;
@@ -348,8 +259,8 @@ internal sealed class CacheDedupe : IDisposable
     private static bool SameBytes(string a, string b)
     {
         const int size = 1 << 20;
-        using var fa = new FileStream(a, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, size, FileOptions.SequentialScan);
-        using var fb = new FileStream(b, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete, size, FileOptions.SequentialScan);
+        using var fa = SharedFiles.OpenRead(a, size, FileOptions.SequentialScan);
+        using var fb = SharedFiles.OpenRead(b, size, FileOptions.SequentialScan);
         if (fa.Length != fb.Length)
             return false;
         var ba = new byte[size];
@@ -362,65 +273,6 @@ internal sealed class CacheDedupe : IDisposable
                 return false;
             if (ra < size)
                 return true;
-        }
-    }
-
-    public void Dispose()
-    {
-        cts.Cancel();
-        try
-        {
-            work?.Wait(TimeSpan.FromSeconds(2));
-        }
-        catch
-        {
-            // shutting down
-        }
-        cts.Dispose();
-    }
-
-    // ---------------------------------------------------------------- Win32
-
-    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern bool CreateHardLinkW(string newFileName, string existingFileName, IntPtr securityAttributes);
-
-    // FILETIMEs are two 4-byte halves: Pack = 4 keeps the longs from being padded to 8.
-    [StructLayout(LayoutKind.Sequential, Pack = 4)]
-    private struct ByHandleFileInformation
-    {
-        public uint FileAttributes;
-        public long CreationTime;
-        public long LastAccessTime;
-        public long LastWriteTime;
-        public uint VolumeSerialNumber;
-        public uint FileSizeHigh;
-        public uint FileSizeLow;
-        public uint NumberOfLinks;
-        public uint FileIndexHigh;
-        public uint FileIndexLow;
-    }
-
-    [DllImport("kernel32.dll", SetLastError = true)]
-    private static extern bool GetFileInformationByHandle(SafeFileHandle file, out ByHandleFileInformation info);
-
-    /// <summary>Which file on which volume a path is (two hard links to one file share it).</summary>
-    private readonly record struct FileId(uint Volume, ulong Index)
-    {
-        public bool SameFile(FileId other) => Volume == other.Volume && Index == other.Index;
-
-        public static FileId? Of(string path)
-        {
-            try
-            {
-                using var handle = File.OpenHandle(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                if (!GetFileInformationByHandle(handle, out var info))
-                    return null;
-                return new FileId(info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow);
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                return null;
-            }
         }
     }
 }

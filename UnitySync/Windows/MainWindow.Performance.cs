@@ -1,13 +1,11 @@
-using System.Collections.Generic;
 using System.Linq;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 using phys1ksUI;
 using UnitySync.Clients;
 
 namespace UnitySync.Windows;
 
-/// <summary>Settings → Performance limits: one set of auto-pause limits for every client, and what each has now.</summary>
+/// <summary>Settings → Performance: one set of limits and texture options for every client, and what each has now.</summary>
 internal sealed partial class MainWindow
 {
     private static readonly PerfSetting[] AllPerfSettings = System.Enum.GetValues<PerfSetting>();
@@ -39,49 +37,26 @@ internal sealed partial class MainWindow
         {
             W.Spacer();
             var changed = false;
-            var autoPause = shared.AutoPause;
-            if (W.Toggle("Auto-pause heavy characters##perfauto", ref autoPause))
-            {
-                shared.AutoPause = autoPause;
-                changed = true;
-            }
+            changed |= ToggleRow("Auto-pause heavy characters##perfauto", shared.AutoPause, v => shared.AutoPause = v);
             changed |= NumberRow("VRAM limit", "##perfvram", shared.VramMiB, 0, 16384, 50, "MiB", v => shared.VramMiB = v,
                                  shared.AutoPause);
             changed |= NumberRow("Triangle limit", "##perftris", shared.TrisThousands, 0, 10000, 25, "k", v => shared.TrisThousands = v,
                                  shared.AutoPause);
-            var preferred = shared.PausePreferred;
-            if (W.Toggle("Also pause pairs with preferred permissions##perfpref", ref preferred, enabled: shared.AutoPause,
-                         tooltip: "PlayerSync and Lightless normally spare pairs you gave preferred permissions. Snowcloak has its own \"ignore direct pairs\" instead, left as it is."))
-            {
-                shared.PausePreferred = preferred;
-                changed = true;
-            }
+            changed |= ToggleRow("Also pause pairs with preferred permissions##perfpref", shared.PausePreferred, v => shared.PausePreferred = v,
+                                 shared.AutoPause,
+                                 "PlayerSync and Lightless normally spare pairs you gave preferred permissions. Snowcloak has its own \"ignore direct pairs\" instead, left as it is.");
             W.Spacer();
-            var warn = shared.Warn;
-            if (W.Toggle("Warn about heavy characters##perfwarn", ref warn, tooltip: "PlayerSync and Lightless only: Snowcloak doesn't warn."))
-            {
-                shared.Warn = warn;
-                changed = true;
-            }
+            changed |= ToggleRow("Warn about heavy characters##perfwarn", shared.Warn, v => shared.Warn = v,
+                                 tooltip: "PlayerSync and Lightless only: Snowcloak doesn't warn.");
             changed |= NumberRow("Warn above VRAM", "##perfwvram", shared.WarnVramMiB, 0, 16384, 50, "MiB", v => shared.WarnVramMiB = v,
                                  shared.Warn);
             changed |= NumberRow("Warn above triangles", "##perfwtris", shared.WarnTrisThousands, 0, 10000, 25, "k",
                                  v => shared.WarnTrisThousands = v, shared.Warn);
             W.Spacer();
-            var height = shared.HeightPause;
-            if (W.Toggle("Limit height##perfheight", ref height,
-                         tooltip: "PlayerSync and Lightless pause characters taller than this. Snowcloak removes their height change instead."))
-            {
-                shared.HeightPause = height;
-                changed = true;
-            }
-            var fixedHeight = shared.HeightFixed;
-            if (W.Toggle("By a fixed height in cm##perfheightcm", ref fixedHeight, enabled: shared.HeightPause,
-                         tooltip: "Off: a percentage of the tallest normal height for their race. On: one height for everyone."))
-            {
-                shared.HeightFixed = fixedHeight;
-                changed = true;
-            }
+            changed |= ToggleRow("Limit height##perfheight", shared.HeightPause, v => shared.HeightPause = v,
+                                 tooltip: "PlayerSync and Lightless pause characters taller than this. Snowcloak removes their height change instead.");
+            changed |= ToggleRow("By a fixed height in cm##perfheightcm", shared.HeightFixed, v => shared.HeightFixed = v, shared.HeightPause,
+                                 "Off: a percentage of the tallest normal height for their race. On: one height for everyone.");
             if (shared.HeightFixed)
                 changed |= NumberRow("Taller than", "##perfcm", shared.HeightCm, 50, 2000, 10, "cm", v => shared.HeightCm = v,
                                      shared.HeightPause);
@@ -89,22 +64,12 @@ internal sealed partial class MainWindow
                 changed |= NumberRow("Above normal max", "##perfpct", shared.HeightPercent, 100, 1000, 10, "%",
                                      v => shared.HeightPercent = v, shared.HeightPause);
             W.Spacer();
-            var reduce = shared.ReduceTextures;
-            if (W.Toggle("Lighter textures for other people##perfreduce", ref reduce,
-                         tooltip: "PlayerSync: use the server's compressed versions.\nLightless: downscale big textures to 2048 and compress uncompressed ones.\n" +
-                                  "Snowcloak: shrink downloaded textures.\nLess VRAM and faster loading in crowds; textures are a little less sharp."))
-            {
-                shared.ReduceTextures = reduce;
-                changed = true;
-            }
-            var compact = shared.CompactCache;
-            if (W.Toggle("Compress the cache on disk##perfcompact", ref compact,
-                         tooltip: "Each client's file compactor: Windows stores the cache files compressed. Saves disk space for a little CPU. " +
-                                  "Applies to files downloaded from now on. Not for Linux/Wine."))
-            {
-                shared.CompactCache = compact;
-                changed = true;
-            }
+            changed |= ToggleRow("Lighter textures for other people##perfreduce", shared.ReduceTextures, v => shared.ReduceTextures = v,
+                                 tooltip: "PlayerSync: use the server's compressed versions.\nLightless: downscale big textures to 2048 and compress uncompressed ones.\n" +
+                                          "Snowcloak: shrink downloaded textures.\nLess VRAM and faster loading in crowds; textures are a little less sharp.");
+            changed |= ToggleRow("Compress the cache on disk##perfcompact", shared.CompactCache, v => shared.CompactCache = v,
+                                 tooltip: "Each client's file compactor: Windows stores the cache files compressed. Saves disk space for a little CPU. " +
+                                          "Applies to files downloaded from now on. Not for Linux/Wine.");
             if (changed)
                 perf.Changed();
         }
@@ -113,25 +78,6 @@ internal sealed partial class MainWindow
         DrawPerformanceTable();
     }
 
-    private static bool NumberRow(string label, string id, int value, int min, int max, int step, string suffix,
-                                  System.Action<int> set, bool enabled)
-    {
-        // The kit draws the suffix after the input's width: reserve the widest suffix so every input lines up and the
-        // row stays inside the card.
-        var inputW = Theme.S(120f);
-        var suffixW = ImGui.CalcTextSize("MiB").X + Theme.Space.Tight;
-        ImGui.AlignTextToFramePadding();
-        ImGui.TextColored(enabled ? Theme.Ink : Theme.Faint, label);
-        ImGui.SameLine();
-        W.RightAlign(inputW + suffixW + Theme.S(2f));
-        ImGui.BeginDisabled(!enabled);
-        var v = value;
-        var changed = W.NumberInput(id, ref v, min, max, step, inputW, suffix);
-        ImGui.EndDisabled();
-        if (changed)
-            set(v);
-        return changed;
-    }
 
     /// <summary>What each client has right now, side by side; values that differ between clients stand out.</summary>
     private void DrawPerformanceTable()

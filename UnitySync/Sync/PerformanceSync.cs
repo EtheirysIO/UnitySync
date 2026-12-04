@@ -14,6 +14,9 @@ internal sealed class PerformanceSync(SyncHub hub, Configuration config, Activit
 {
     private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(5);
 
+    /// <summary>After an edit, wait this long for the next one before writing to the clients (no half-typed numbers).</summary>
+    private static readonly TimeSpan ChangeSettle = TimeSpan.FromSeconds(1.5);
+
     private DateTime nextCheck = DateTime.MinValue;
 
     /// <summary>The last values read from each client (for the comparison on the Settings page).</summary>
@@ -103,10 +106,11 @@ internal sealed class PerformanceSync(SyncHub hub, Configuration config, Activit
         Tick(DateTime.UtcNow, force: true);
     }
 
+    /// <summary>A shared setting was edited: saved with the config, and written to the clients once edits settle.</summary>
     public void Changed()
     {
-        Plugin.SaveConfig();
+        hub.MarkDirty();
         if (config.Performance.Enabled)
-            nextCheck = DateTime.MinValue;
+            nextCheck = DateTime.UtcNow + ChangeSettle;
     }
 }

@@ -24,7 +24,6 @@ internal sealed partial class SyncHub : IDisposable
     private readonly Dictionary<(SyncClientKind Kind, string Id), (DateTime Expires, bool Paused)> pending = new();
 
     /// <summary>Content id → character key, for everyone the object table has shown us (SHA256 isn't free every second).</summary>
-    private readonly Dictionary<ulong, string> keyCache = new();
 
     private DateTime nextRefresh = DateTime.MinValue;
     private DateTime nextSave = DateTime.MinValue;
@@ -61,6 +60,12 @@ internal sealed partial class SyncHub : IDisposable
     /// <summary>Everyone, merged across clients. Replaced as a whole on each refresh.</summary>
     public IReadOnlyList<Person> People { get; private set; } = [];
 
+    /// <summary>Totals over <see cref="People"/>, counted once per refresh.</summary>
+    public PeopleCounts Counts { get; private set; } = new(0, 0, 0);
+
+    /// <summary>The person with this key, if they're in the list.</summary>
+    public Person? Find(string? key) => key == null ? null : People.FirstOrDefault(p => p.Key == key);
+
     /// <summary>Bumped on every refresh, so the UI can rebuild filtered lists only when something may have changed.</summary>
     public int Version { get; private set; }
 
@@ -94,7 +99,8 @@ internal sealed partial class SyncHub : IDisposable
         foreach (var client in Clients)
             client.Refresh();
         ExpirePending(now);
-        People = Merge(NearbyKeys());
+        People = Merge(Interop.CharacterKeys.Nearby());
+        Counts = PeopleCounts.Of(People);
         NoticePerformancePauses();
         Autopilot.Tick(People, now);
         Cache.Tick(now);
@@ -110,28 +116,6 @@ internal sealed partial class SyncHub : IDisposable
         }
     }
 
-    /// <summary>The character keys of every other player in the object table.</summary>
-    private unsafe HashSet<string> NearbyKeys()
-    {
-        var keys = new HashSet<string>(StringComparer.Ordinal);
-        var self = Plugin.Objects.LocalPlayer?.Address ?? 0;
-        foreach (var obj in Plugin.Objects)
-        {
-            if (obj is not IPlayerCharacter || obj.Address == self || obj.Address == 0)
-                continue;
-            var cid = ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)obj.Address)->ContentId;
-            if (cid == 0)
-                continue;
-            if (!keyCache.TryGetValue(cid, out var key))
-            {
-                if (keyCache.Count > 5000)
-                    keyCache.Clear();
-                keyCache[cid] = key = SyncClient.CharacterKeyFromContentId(cid);
-            }
-            keys.Add(key);
-        }
-        return keys;
-    }
 
     // ---------------------------------------------------------------- merging
 
@@ -306,7 +290,7 @@ internal sealed partial class SyncHub : IDisposable
     {
         foreach (var kind in OrderFor(person))
         {
-            if (person.Entries.TryGetValue(kind, out var e) && Get(kind).CanAct && Get(kind).Can(ClientFeature.Pause) &&
+            if (person.Entries.TryGetValue(kind, out var e) && Get(kind).CanDo(ClientFeature.Pause) &&
                 !e.TheyPaused && e.WePaused && !IsPending(kind, e.Uid))
                 return kind;
         }
@@ -389,47 +373,51 @@ internal sealed partial class SyncHub : IDisposable
         uidOrAlias = uidOrAlias.Trim();
         foreach (var kind in kinds)
         {
-            var k = kind;
-            Activity.Add(ActivityKind.Manual, uidOrAlias, $"Pair request sent on {k.DisplayName()}.", k);
-            Run($"Adding {uidOrAlias} on {k.DisplayName()}", () => Get(k).AddPair(uidOrAlias), () => { });
+            Activity.Add(ActivityKind.Manual, uidOrAlias, $"Pair request sent on {kind.DisplayName()}.", kind);
+            Run($"Adding {uidOrAlias} on {kind.DisplayName()}", () => Get(kind).AddPair(uidOrAlias), () => { });
         }
     }
 
     /// <summary>The clients where this person is only in a syncshell with you, so a direct pair can be added by their UID.</summary>
     public List<SyncClientKind> CanPairDirectly(Person person) =>
-        config.Priority.Where(k => person.Entries.TryGetValue(k, out var e) && !e.Direct && Get(k).CanAct).ToList();
+        config.Priority.Where(k => person.Entries.TryGetValue(k, out var e) && !e.Direct && Get(k).CanDo(ClientFeature.AddRemove)).ToList();
 
     /// <summary>Adds the direct pair on every client where they're only in a syncshell with you.</summary>
     public void PairEverywhere(Person person)
     {
         foreach (var kind in CanPairDirectly(person))
         {
-            var k = kind;
-            var uid = person.Entries[k].Uid;
-            Activity.Add(ActivityKind.Manual, person.DisplayName, $"Pair request sent on {k.DisplayName()}.", k);
-            Run($"Adding {person.DisplayName} on {k.DisplayName()}", () => Get(k).AddPair(uid), () => { });
+            var uid = person.Entries[kind].Uid;
+            Activity.Add(ActivityKind.Manual, person.DisplayName, $"Pair request sent on {kind.DisplayName()}.", kind);
+            Run($"Adding {person.DisplayName} on {kind.DisplayName()}", () => Get(kind).AddPair(uid), () => { });
         }
     }
 
     /// <summary>The clients with a direct pair to remove.</summary>
     public List<SyncClientKind> DirectOn(Person person) =>
-        config.Priority.Where(k => person.Entries.TryGetValue(k, out var e) && e.Direct).ToList();
+        config.Priority.Where(k => person.Entries.TryGetValue(k, out var e) && e.Direct && Get(k).CanDo(ClientFeature.AddRemove)).ToList();
 
     /// <summary>Removes the direct pair on every client that has one (syncshell memberships stay).</summary>
     public void RemoveEverywhere(Person person)
     {
         foreach (var kind in DirectOn(person))
         {
-            var k = kind;
-            var uid = person.Entries[k].Uid;
-            config.ManagedPauses.Remove(Configuration.PairKey(k, uid));
+            var uid = person.Entries[kind].Uid;
+            config.ManagedPauses.Remove(Configuration.PairKey(kind, uid));
             configDirty = true;
-            Activity.Add(ActivityKind.Manual, person.DisplayName, $"Removed on {k.DisplayName()}.", k);
-            Run($"Removing {person.DisplayName} on {k.DisplayName()}", () => Get(k).RemovePair(uid), () => { });
+            Activity.Add(ActivityKind.Manual, person.DisplayName, $"Removed on {kind.DisplayName()}.", kind);
+            Run($"Removing {person.DisplayName} on {kind.DisplayName()}", () => Get(kind).RemovePair(uid), () => { });
         }
     }
 
     // ---------------------------------------------------------------- running
+
+    /// <summary><see cref="Run"/> for a synchronous client call (notes, reload, allow lists): logged if it throws.</summary>
+    private void RunAction(string what, Action action) => Run(what, () =>
+    {
+        action();
+        return Task.CompletedTask;
+    }, () => { });
 
     private void Run(string what, Func<Task> action, Action onFailure)
     {
@@ -459,8 +447,7 @@ internal sealed partial class SyncHub : IDisposable
 
     private void Fail(string what, Exception ex)
     {
-        var inner = ex is AggregateException agg ? agg.Flatten().InnerException ?? ex : ex;
-        inner = inner is System.Reflection.TargetInvocationException { InnerException: { } ti } ? ti : inner;
+        var inner = Interop.Errors.Unwrap(ex);
         Plugin.Log.Error(inner, $"[UnitySync] {what} failed");
         LastError = $"{what} failed: {inner.Message}";
         Activity.Add(ActivityKind.Problem, what, inner.Message);

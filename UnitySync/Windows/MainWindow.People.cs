@@ -37,12 +37,7 @@ internal sealed partial class MainWindow
         ImGui.SameLine();
         if (W.IconButton(FontAwesomeIcon.UserPlus, "##addpair", "Add a pair"))
             OpenAddPair();
-        var stuckOnline = 0;
-        foreach (var p in hub.People)
-        {
-            if (p.Stuck && p.Online)
-                stuckOnline++;
-        }
+        var stuckOnline = hub.Counts.StuckOnline;
         PeopleFilters[PausedFilter] = stuckOnline > 0 ? $"Paused ({stuckOnline})" : "Paused";
         W.Segmented("peoplefilter", PeopleFilters, ref peopleFilter, -1f);
         if (ImGui.IsItemHovered())
@@ -102,12 +97,7 @@ internal sealed partial class MainWindow
 
     private void DrawDoubleLoadBanner()
     {
-        var doubled = 0;
-        foreach (var p in hub.People)
-        {
-            if (p.LoadedBy.Count > 1)
-                doubled++;
-        }
+        var doubled = hub.Counts.Doubled;
         if (doubled > 0)
             W.Banner(doubled == 1
                          ? "1 person is being loaded by two clients. Turn on automatic in Settings, or pause one."
@@ -201,7 +191,7 @@ internal sealed partial class MainWindow
                 dl.AddRect(new Vector2(x - 1, cy - rowH * 0.3f), new Vector2(x + w + 1, cy + rowH * 0.3f), Theme.U32(Theme.Accent), Theme.Radius.Chip);
 
             ImGui.SetCursorScreenPos(new Vector2(x, min.Y + rowH * 0.15f));
-            if (ImGui.InvisibleButton($"##badge{kind.Letter()}", new Vector2(w, rowH * 0.7f)) && hub.Get(kind).CanAct && !hub.IsPending(kind, e.Uid))
+            if (ImGui.InvisibleButton($"##badge{kind.Letter()}", new Vector2(w, rowH * 0.7f)) && hub.Get(kind).CanDo(ClientFeature.Pause) && !hub.IsPending(kind, e.Uid))
                 hub.SetPausedByHand(person, kind, !e.WePaused);
             if (ImGui.IsItemHovered())
             {
@@ -381,7 +371,7 @@ internal sealed partial class MainWindow
             return;
         try
         {
-            var person = menuPersonKey == null ? null : hub.People.FirstOrDefault(p => p.Key == menuPersonKey);
+            var person = hub.Find(menuPersonKey);
             if (person == null)
             {
                 ImGui.CloseCurrentPopup();
@@ -407,7 +397,7 @@ internal sealed partial class MainWindow
                 if (!person.Entries.TryGetValue(kind, out var e))
                     continue;
                 var label = $"{(e.WePaused ? "Unpause" : "Pause")} on {kind.DisplayName()}";
-                if (ImGui.MenuItem(label, string.Empty, false, hub.Get(kind).CanAct && !hub.IsPending(kind, e.Uid)))
+                if (ImGui.MenuItem(label, string.Empty, false, hub.Get(kind).CanDo(ClientFeature.Pause) && !hub.IsPending(kind, e.Uid)))
                     hub.SetPausedByHand(person, kind, !e.WePaused);
             }
 
@@ -434,7 +424,7 @@ internal sealed partial class MainWindow
 
             ImGui.Separator();
             var reload = hub.ReloadTargets(person);
-            if (ImGui.MenuItem(reload.Count > 0 ? $"Reload their appearance ({Letters(reload)})" : "Reload their appearance",
+            if (ImGui.MenuItem(reload.Count > 0 ? $"Reload their appearance ({SyncClients.Names(reload)})" : "Reload their appearance",
                                string.Empty, false, reload.Count > 0))
                 hub.Reload(person);
             if (ImGui.MenuItem("Note...", string.Empty, false, person.Entries.Keys.Any(k => hub.Get(k).Can(ClientFeature.Notes))))
@@ -448,9 +438,9 @@ internal sealed partial class MainWindow
             var direct = hub.DirectOn(person);
             if (canPair.Count > 0 || direct.Count > 0)
                 ImGui.Separator();
-            if (canPair.Count > 0 && ImGui.MenuItem($"Pair directly on {Letters(canPair)}"))
+            if (canPair.Count > 0 && ImGui.MenuItem($"Pair directly on {SyncClients.Names(canPair)}"))
                 hub.PairEverywhere(person);
-            if (direct.Count > 0 && ImGui.MenuItem($"Remove pair ({Letters(direct)})..."))
+            if (direct.Count > 0 && ImGui.MenuItem($"Remove pair ({SyncClients.Names(direct)})..."))
                 OpenRemove(person);
         }
         finally
@@ -461,5 +451,5 @@ internal sealed partial class MainWindow
         }
     }
 
-    private static string Letters(IEnumerable<SyncClientKind> kinds) => string.Join(", ", kinds.Select(k => k.DisplayName()));
+
 }

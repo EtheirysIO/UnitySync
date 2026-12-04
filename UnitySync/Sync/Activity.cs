@@ -31,15 +31,11 @@ internal sealed class ActivityLog
 
     public IReadOnlyList<ActivityEntry> Entries => entries;
 
-    /// <summary>Bumped on every add, so the UI knows when to look again.</summary>
-    public int Version { get; private set; }
-
     public void Add(ActivityKind kind, string person, string text, SyncClientKind? client = null)
     {
         entries.Insert(0, new ActivityEntry(DateTime.Now, kind, person, text, client));
         if (entries.Count > Cap)
             entries.RemoveRange(Cap, entries.Count - Cap);
-        Version++;
         Plugin.Log.Information($"[UnitySync] {kind}: {person}: {text}");
     }
 }

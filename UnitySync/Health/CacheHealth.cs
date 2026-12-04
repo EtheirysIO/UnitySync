@@ -23,9 +23,6 @@ internal sealed class CacheHealth
 {
     private static readonly TimeSpan CheckEvery = TimeSpan.FromSeconds(30);
 
-    private readonly Dalamud.Plugin.Ipc.ICallGateSubscriber<string> penumbraModDirectory =
-        Plugin.PluginInterface.GetIpcSubscriber<string>("Penumbra.GetModDirectory");
-
     private DateTime nextCheck = DateTime.MinValue;
 
     public IReadOnlyList<ClientCache> Caches { get; private set; } = [];
@@ -50,14 +47,7 @@ internal sealed class CacheHealth
 
     private void Check()
     {
-        try
-        {
-            PenumbraFolder = penumbraModDirectory.InvokeFunc() is { Length: > 0 } dir ? dir : null;
-        }
-        catch
-        {
-            PenumbraFolder = null; // Penumbra not loaded
-        }
+        PenumbraFolder = Interop.PenumbraIpc.ModDirectory(); // null: Penumbra not loaded
 
         var caches = new List<ClientCache>();
         var issues = new List<CacheIssue>();
@@ -139,7 +129,7 @@ internal sealed class CacheHealth
             if (!File.Exists(path))
                 return null;
             // The clients write it while running: open shared.
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var stream = Common.SharedFiles.OpenRead(path);
             using var doc = JsonDocument.Parse(stream, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip });
             return doc.RootElement.TryGetProperty("CacheFolder", out var value) && value.GetString() is { Length: > 0 } folder ? folder : null;
         }
@@ -150,17 +140,7 @@ internal sealed class CacheHealth
         }
     }
 
-    private static string Normalize(string path)
-    {
-        try
-        {
-            return Path.GetFullPath(path).TrimEnd('\\', '/');
-        }
-        catch
-        {
-            return path.TrimEnd('\\', '/');
-        }
-    }
+    private static string Normalize(string path) => Common.SharedFiles.NormalizeFolder(path);
 
     private static bool Same(string a, string b) => string.Equals(Normalize(a), Normalize(b), StringComparison.OrdinalIgnoreCase);
 

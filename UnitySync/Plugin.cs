@@ -23,7 +23,7 @@ public sealed class Plugin : IDalamudPlugin
     private const string ShortCommandName = "/usync";
 
     /// <summary>The loaded configuration.</summary>
-    internal static Configuration Config { get; private set; } = new();
+    private static Configuration Config { get; set; } = new();
 
     private readonly WindowSystem windowSystem = new("UnitySync");
     private readonly MainWindow mainWindow;
@@ -66,8 +66,8 @@ public sealed class Plugin : IDalamudPlugin
         if (!Config.StartupReport)
             return;
         var acted = report.Deduped.Count + report.FailedOver.Count > 0;
-        Chat.Print($"[UnitySync] {MainWindow.ReportText(report, details: false)}" + (acted ? " /usync activity for details." : string.Empty));
-        var stuck = System.Linq.Enumerable.Count(hub.People, p => p.Stuck && p.Online);
+        Chat.Print($"[UnitySync] {report.Text(details: false)}" + (acted ? " /usync activity for details." : string.Empty));
+        var stuck = hub.Counts.StuckOnline;
         if (stuck > 0)
             Chat.Print($"[UnitySync] {stuck} online {(stuck == 1 ? "person is" : "people are")} paused on every client. " +
                        "/usync and pick the Paused filter to see why and unpause.");

@@ -81,13 +81,7 @@ internal sealed partial class MainWindow : KitWindow
 
     private string PeopleNavTooltip()
     {
-        var online = 0;
-        foreach (var p in hub.People)
-        {
-            if (p.Online)
-                online++;
-        }
-        return $"People\n{online} online · {hub.People.Count} total";
+        return $"People\n{hub.Counts.Online} online · {hub.People.Count} total";
     }
 
     private void Nav(Page target, FontAwesomeIcon icon, string tooltip)

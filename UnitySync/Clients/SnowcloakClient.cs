@@ -13,12 +13,10 @@ namespace UnitySync.Clients;
 /// </summary>
 internal sealed class SnowcloakClient() : SyncClient(SyncClientKind.Snowcloak)
 {
-    protected override object? GetHost(object pluginInstance) => Reflect.Get(pluginInstance, "_host");
-
     protected override string? GetCharacterKey(object pair)
     {
-        var cid = ContentIdAt(GetAddress(pair));
-        return cid != 0 ? CharacterKeyFromContentId(cid) : null;
+        var cid = CharacterKeys.ContentIdAt(GetAddress(pair));
+        return cid != 0 ? CharacterKeys.Of(cid) : null;
     }
 
     protected override nint GetAddress(object pair)
@@ -97,8 +95,6 @@ internal sealed class SnowcloakClient() : SyncClient(SyncClientKind.Snowcloak)
         need(ClientFeature.Notes, HasMember(pairType, "SetNote"), "Pair.SetNote");
     }
 
-    protected override void ReloadCore(object pair) => Reflect.Call(pair, "ApplyLastReceivedData", true);
-
     /// <summary>Snowcloak's never-auto-pause list is its whitelist (BlockListStore), which also skips its mod stripping.</summary>
     public override bool? IsAllowed(string uid) =>
         Can(ClientFeature.AlwaysAllow) && Reflect.TryCall(ResolveService("BlockListStore"), "IsUidWhitelisted", out var r, uid) ? r is true : null;
@@ -111,7 +107,4 @@ internal sealed class SnowcloakClient() : SyncClient(SyncClientKind.Snowcloak)
 
     /// <summary>The pair's syncshell memberships (GroupPairFullInfoDto), from <c>Pair.GroupPair</c>.</summary>
     private static IEnumerable<object> Memberships(object pair) => Reflect.Values(Reflect.Get(pair, "GroupPair"));
-
-    protected override object? FindPair(string uid) =>
-        Reflect.TryCall(PairManagerOrNull, "GetPairByUID", out var pair, uid) ? pair : base.FindPair(uid);
 }

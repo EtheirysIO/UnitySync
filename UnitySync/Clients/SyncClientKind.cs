@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace UnitySync.Clients;
 
@@ -21,6 +22,10 @@ internal static class SyncClients
     /// </summary>
     public static readonly IReadOnlyList<SyncClientKind> DefaultPriority =
         [SyncClientKind.Lightless, SyncClientKind.PlayerSync, SyncClientKind.Snowcloak];
+
+    /// <summary>"Lightless, PlayerSync": the clients' names, joined.</summary>
+    public static string Names(IEnumerable<SyncClientKind> kinds, string separator = ", ") =>
+        string.Join(separator, kinds.Select(k => k.DisplayName()));
 
     /// <summary>The badge letter shown in front of names.</summary>
     public static string Letter(this SyncClientKind kind) => kind switch

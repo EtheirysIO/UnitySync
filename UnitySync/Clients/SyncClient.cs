@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Loader;
-using System.Security.Cryptography;
-using System.Text;
 using System.Threading.Tasks;
 using Dalamud.Plugin.Ipc;
 using UnitySync.Interop;
@@ -43,16 +41,10 @@ internal abstract partial class SyncClient
 
     public bool CanAct => Snapshot is { Link: ClientLink.Attached, Connected: true };
 
-    /// <summary>The client's PairManager while attached.</summary>
-    protected object? PairManagerOrNull => pairManager;
-
-    /// <summary>The client's ApiController while attached.</summary>
-    protected object? ApiOrNull => api;
-
     // ---------------------------------------------------------------- what differs per client
 
     /// <summary>The client's IHost, from its Dalamud plugin instance (null while it's starting).</summary>
-    protected abstract object? GetHost(object pluginInstance);
+    protected virtual object? GetHost(object pluginInstance) => Reflect.Get(pluginInstance, "_host");
 
     /// <summary>The object with DirectPairs / GroupPairs / Groups: the pair manager itself, or a view of it.</summary>
     protected virtual object? CollectionRoot(object pm) => pm;
@@ -147,8 +139,8 @@ internal abstract partial class SyncClient
             Snapshot = Read(version);
             lastLoggedError = null;
         }
-        catch (Exception ex) when (ex.GetBaseException() is InvalidOperationException ioe &&
-                                   ioe.Message.Contains("Collection was modified", StringComparison.Ordinal))
+        catch (Exception ex) when (Interop.Errors.Unwrap(ex) is InvalidOperationException ioe &&
+                                   (ioe.TargetSite?.Name.Contains("EnumFailedVersion", StringComparison.Ordinal) ?? false))
         {
             // The client changed a list while we read it (its own background work). Keep the last picture; next tick retries.
         }
@@ -205,6 +197,8 @@ internal abstract partial class SyncClient
 
     private void Detach()
     {
+        if (instance != null)
+            Reflect.ForgetMembers(); // a client went away or reloaded: let its old types go
         instance = null;
         services = null;
         api = null;
@@ -431,17 +425,14 @@ internal abstract partial class SyncClient
     /// <summary>Pauses or unpauses one pair (by UID) on this client's server. Framework thread only.</summary>
     public Task SetPairPaused(string uid, bool paused, bool sticky = false)
     {
-        if (!CanAct)
-            return Task.FromException(new InvalidOperationException($"{Kind.DisplayName()} isn't connected."));
-        var pair = FindPair(uid) ?? throw new InvalidOperationException($"{Kind.DisplayName()} has no pair {uid}.");
-        return SetPairPausedCore(api!, pair, paused, sticky);
+        RequireConnected(ClientFeature.Pause);
+        return SetPairPausedCore(api!, RequirePair(ClientFeature.Pause, uid), paused, sticky);
     }
 
     /// <summary>Pauses or unpauses a whole syncshell for us (the syncshell's own pause button). Framework thread only.</summary>
     public Task SetGroupPaused(string gid, bool paused)
     {
-        if (!CanAct)
-            return Task.FromException(new InvalidOperationException($"{Kind.DisplayName()} isn't connected."));
+        RequireConnected(ClientFeature.SyncshellPause);
         var group = EnumerateGroups(pairManager!).Select(g => g.Group).FirstOrDefault(g => Gid(g) == gid)
                     ?? throw new InvalidOperationException($"{Kind.DisplayName()} has no syncshell {gid}.");
         var perms = Reflect.Get(group, "GroupUserPermissions") ?? throw new InvalidOperationException("The syncshell's permissions couldn't be read.");
@@ -454,8 +445,7 @@ internal abstract partial class SyncClient
     /// <summary>Sends a pair request / adds a direct pair by UID or vanity alias (the client's own "add pair" box).</summary>
     public Task AddPair(string uidOrAlias)
     {
-        if (!CanAct)
-            return Task.FromException(new InvalidOperationException($"{Kind.DisplayName()} isn't connected."));
+        RequireConnected(ClientFeature.AddRemove);
         var dto = Reflect.Create(RequireType("UserDto"), Reflect.Create(RequireType("UserData"), uidOrAlias));
         // PlayerSync's takes a second "pairing notice" flag.
         if (Reflect.FindMethod(api!.GetType(), "UserAddPair", dto, false) != null)
@@ -466,35 +456,15 @@ internal abstract partial class SyncClient
     /// <summary>Removes the direct pair with this UID (syncshell membership stays).</summary>
     public Task RemovePair(string uid)
     {
-        if (!CanAct)
-            return Task.FromException(new InvalidOperationException($"{Kind.DisplayName()} isn't connected."));
-        var pair = FindPair(uid) ?? throw new InvalidOperationException($"{Kind.DisplayName()} has no pair {uid}.");
+        RequireConnected(ClientFeature.AddRemove);
+        var pair = RequirePair(ClientFeature.AddRemove, uid);
         var dto = Reflect.Create(RequireType("UserDto"), Reflect.Get(pair, "UserData"));
         return Reflect.CallAsync(api!, "UserRemovePair", dto);
     }
 
-    protected virtual object? FindPair(string uid) =>
-        EnumeratePairs(pairManager!).FirstOrDefault(p => Uid(p) == uid);
-
-    // ---------------------------------------------------------------- shared helpers
-
-    /// <summary>The PlayerSync/Lightless character key: SHA256 of the content id's decimal string, upper-case hex.</summary>
-    public static string CharacterKeyFromContentId(ulong contentId) =>
-        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(contentId.ToString())));
-
-    /// <summary>The content id of a character in the object table (0 if the address isn't a character).</summary>
-    protected static unsafe ulong ContentIdAt(nint address)
-    {
-        if (address == 0)
-            return 0;
-        foreach (var obj in Plugin.Objects)
-        {
-            if (obj.Address != address)
-                continue;
-            if (obj is not Dalamud.Game.ClientState.Objects.SubKinds.IPlayerCharacter)
-                return 0;
-            return ((FFXIVClientStructs.FFXIV.Client.Game.Character.Character*)address)->ContentId;
-        }
-        return 0;
-    }
+    /// <summary>The pair with this UID: the client's own GetPairByUID where it has one, else a scan.</summary>
+    private object? FindPair(string uid) =>
+        Reflect.TryCall(pairManager, "GetPairByUID", out var pair, uid) && pair != null
+            ? pair
+            : EnumeratePairs(pairManager!).FirstOrDefault(p => Uid(p) == uid);
 }

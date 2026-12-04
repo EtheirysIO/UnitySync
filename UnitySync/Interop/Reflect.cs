@@ -33,8 +33,6 @@ internal static class Reflect
         };
     }
 
-    public static T? Get<T>(object? target, string name) => Get(target, name) is T t ? t : default;
-
     /// <summary>Sets a property (with a setter) or field by name. False when the member is missing or read-only.</summary>
     public static bool Set(object target, string name, object? value)
     {
@@ -65,6 +63,23 @@ internal static class Reflect
         _ => null,
     };
 
+    /// <summary>True when the type (or a base type) declares any member (property, field, method) with this name.</summary>
+    public static bool HasMember(Type? type, string name)
+    {
+        for (var t = type; t != null; t = t.BaseType)
+        {
+            if (t.GetMember(name, All | BindingFlags.DeclaredOnly).Length > 0)
+                return true;
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Drops every cached member. Called when a client detaches, so the cache doesn't keep a reloaded client's types
+    /// (and with them its unloadable load context) alive.
+    /// </summary>
+    public static void ForgetMembers() => Members.Clear();
+
     private static MemberInfo? FindMember(Type type, string name) =>
         Members.GetOrAdd((type, name), static key =>
         {
@@ -91,19 +106,7 @@ internal static class Reflect
                 if (m.Name != name || m.IsGenericMethodDefinition)
                     continue;
                 var ps = m.GetParameters();
-                if (ps.Length < args.Length)
-                    continue;
-                var ok = true;
-                for (var i = 0; i < ps.Length && ok; i++)
-                {
-                    if (i >= args.Length)
-                        ok = ps[i].HasDefaultValue;
-                    else if (args[i] == null)
-                        ok = !ps[i].ParameterType.IsValueType || Nullable.GetUnderlyingType(ps[i].ParameterType) != null;
-                    else
-                        ok = ps[i].ParameterType.IsInstanceOfType(args[i]);
-                }
-                if (ok)
+                if (ps.Length >= args.Length && Accepts(ps, args) && ps.Skip(args.Length).All(p => p.HasDefaultValue))
                     return m;
             }
         }
@@ -142,7 +145,7 @@ internal static class Reflect
         var full = new object?[ps.Length];
         Array.Copy(args, full, args.Length);
         for (var i = args.Length; i < ps.Length; i++)
-            full[i] = ps[i].DefaultValue is DBNull ? null : ps[i].DefaultValue;
+            full[i] = DefaultOf(ps[i]);
         return full;
     }
 
@@ -163,14 +166,21 @@ internal static class Reflect
         {
             if (i < args.Length)
                 full[i] = args[i];
-            else if (ps[i].HasDefaultValue)
-                full[i] = ps[i].DefaultValue is DBNull ? null : ps[i].DefaultValue;
             else
-                full[i] = ps[i].ParameterType.IsValueType ? Activator.CreateInstance(ps[i].ParameterType) : null;
+                full[i] = DefaultOf(ps[i]);
         }
         return ctor.Invoke(full);
     }
 
+    /// <summary>A parameter's declared default, or the type's default when it has none.</summary>
+    private static object? DefaultOf(ParameterInfo p)
+    {
+        if (p.HasDefaultValue)
+            return p.DefaultValue is DBNull ? null : p.DefaultValue;
+        return p.ParameterType.IsValueType ? Activator.CreateInstance(p.ParameterType) : null;
+    }
+
+    /// <summary>True when each argument fits its parameter (null only for reference or nullable types).</summary>
     private static bool Accepts(ParameterInfo[] ps, object?[] args)
     {
         for (var i = 0; i < args.Length; i++)
@@ -200,20 +210,10 @@ internal static class Reflect
         {
             if (item == null)
                 continue;
-            if (item is DictionaryEntry de)
-            {
-                if (de.Value != null)
-                    yield return de.Value;
-                continue;
-            }
-            var t = item.GetType();
-            if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
-            {
-                if (t.GetProperty("Value")!.GetValue(item) is { } v)
-                    yield return v;
-                continue;
-            }
-            yield return item;
+            if (!AsEntry(item, out _, out var value))
+                yield return item;
+            else if (value != null)
+                yield return value;
         }
     }
 
@@ -224,17 +224,28 @@ internal static class Reflect
             yield break;
         foreach (var item in items)
         {
-            if (item == null)
-                continue;
-            if (item is DictionaryEntry de)
-            {
-                yield return (de.Key, de.Value);
-                continue;
-            }
-            var t = item.GetType();
-            if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
-                yield return (t.GetProperty("Key")!.GetValue(item)!, t.GetProperty("Value")!.GetValue(item));
+            if (item != null && AsEntry(item, out var key, out var value))
+                yield return (key, value);
         }
+    }
+
+    /// <summary>Splits a DictionaryEntry or KeyValuePair&lt;,&gt; into key and value; false for anything else.</summary>
+    private static bool AsEntry(object item, out object key, out object? value)
+    {
+        if (item is DictionaryEntry de)
+        {
+            (key, value) = (de.Key, de.Value);
+            return true;
+        }
+        var t = item.GetType();
+        if (t.IsGenericType && t.GetGenericTypeDefinition() == typeof(KeyValuePair<,>))
+        {
+            key = t.GetProperty("Key")!.GetValue(item)!;
+            value = t.GetProperty("Value")!.GetValue(item);
+            return true;
+        }
+        (key, value) = (item, null);
+        return false;
     }
 
     // ---------------------------------------------------------------- flags enums from another load context

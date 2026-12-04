@@ -9,14 +9,12 @@ namespace UnitySync.Clients;
 /// </summary>
 internal sealed class PlayerSyncClient() : SyncClient(SyncClientKind.PlayerSync)
 {
-    protected override object? GetHost(object pluginInstance) => Reflect.Get(pluginInstance, "_host");
-
     protected override string? GetCharacterKey(object pair)
     {
         if (Reflect.GetString(pair, "HashedCID") is { Length: > 0 } hashed)
             return hashed;
         // Spelled ContendId in PlayerSync.
-        return Reflect.Get(pair, "ContendId") is ulong cid and not 0 ? CharacterKeyFromContentId(cid) : null;
+        return Reflect.Get(pair, "ContendId") is ulong cid and not 0 ? CharacterKeys.Of(cid) : null;
     }
 
     protected override nint GetAddress(object pair) => Reflect.Get(pair, "Address") is nint a ? a : 0;
@@ -39,7 +37,4 @@ internal sealed class PlayerSyncClient() : SyncClient(SyncClientKind.PlayerSync)
     }
 
     protected override void ReloadCore(object pair) => Reflect.Call(pair, "ReapplyCachedData", true);
-
-    protected override object? FindPair(string uid) =>
-        Reflect.TryCall(PairManagerOrNull, "GetPairByUID", out var pair, uid) ? pair : base.FindPair(uid);
 }

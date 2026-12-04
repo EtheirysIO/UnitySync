@@ -1,14 +1,21 @@
 {
   "Author": "phys1ks",
-  "Name": "UnitySync",
-  "Punchline": "One place for PlayerSync, Lightless and Snowcloak.",
-  "Description": "Run PlayerSync, Lightless and Snowcloak side by side without loading anyone twice.\n\nUnitySync shows every pair and syncshell from all three clients in one list, marked P, L or S, and makes sure each person is only loaded by one client.",
+  "Name": "UnitySync: NASC (Not Another Sync Client)",
+  "Punchline": "Not another sync client: one manager for PlayerSync, Lightless and Snowcloak.",
+  "Description": "UnitySync is NOT a sync client. It doesn't connect to any server or sync anything itself. It manages the sync clients you already run (PlayerSync, Lightless and Snowcloak) so they work together instead of fighting.\n\n- One list of everyone you're paired with on any of the three, merged per person.\n- Each person is loaded by one client only: duplicates are paused, with failover when the active client drops or gets stuck.\n- Find and unpause people who ended up paused everywhere.\n- The same performance limits, height limits and texture options on all three clients.\n- Cache checks (shared folders, Penumbra's folder, hard drives) and duplicate-file cleanup across the caches.\n- Compress the uncompressed textures in your own mods, with backups.\n\nUse /unitysync to open the window.",
+  "InternalName": "UnitySync",
+  "ApplicableVersion": "any",
+  "RepoUrl": "https://repo.etheirys.io/plugin/unitysync",
   "Tags": [
     "sync",
     "mare",
     "playersync",
     "lightless",
-    "snowcloak"
+    "snowcloak",
+    "utility"
   ],
-  "RepoUrl": ""
+  "CategoryTags": [
+    "social",
+    "utility"
+  ]
 }

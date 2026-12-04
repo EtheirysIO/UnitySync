@@ -34,7 +34,7 @@ internal sealed partial class SyncHub
         {
             var uid = person.Entries[kind].Uid;
             Activity.Add(ActivityKind.Manual, person.DisplayName, $"Reloaded on {kind.DisplayName()}.", kind);
-            Run($"Reloading {person.DisplayName} on {kind.DisplayName()}", () => SyncClient.Attempt(() => Get(kind).Reload(uid)), () => { });
+            RunAction($"Reloading {person.DisplayName} on {kind.DisplayName()}", () => Get(kind).Reload(uid));
         }
     }
 
@@ -60,8 +60,7 @@ internal sealed partial class SyncHub
             if (!Get(kind).Can(ClientFeature.Notes) || (e.Note ?? string.Empty) == note)
                 continue;
             var uid = e.Uid;
-            Run($"Setting the note for {person.DisplayName} on {kind.DisplayName()}",
-                () => SyncClient.Attempt(() => Get(kind).SetNote(uid, note)), () => { });
+            RunAction($"Setting the note for {person.DisplayName} on {kind.DisplayName()}", () => Get(kind).SetNote(uid, note));
         }
         Activity.Add(ActivityKind.Manual, person.DisplayName, note.Length == 0 ? "Note cleared on every client." : $"Note set to \"{note}\" on every client.");
         RefreshSoon();
@@ -94,8 +93,7 @@ internal sealed partial class SyncHub
             if (!client.Can(ClientFeature.AlwaysAllow) || client.IsAllowed(e.Uid) == allowed)
                 continue;
             var uid = e.Uid;
-            Run($"{(allowed ? "Allowing" : "Un-allowing")} {person.DisplayName} on {kind.DisplayName()}",
-                () => SyncClient.Attempt(() => client.SetAllowed(uid, allowed)), () => { });
+            RunAction($"{(allowed ? "Allowing" : "Un-allowing")} {person.DisplayName} on {kind.DisplayName()}", () => client.SetAllowed(uid, allowed));
         }
     }
 
@@ -162,8 +160,7 @@ internal sealed partial class SyncHub
             if (!string.IsNullOrWhiteSpace(e.Note) || !Get(kind).Can(ClientFeature.Notes))
                 continue;
             var uid = e.Uid;
-            Run($"Copying the note for {person.DisplayName} to {kind.DisplayName()}",
-                () => SyncClient.Attempt(() => Get(kind).SetNote(uid, note)), () => { });
+            RunAction($"Copying the note for {person.DisplayName} to {kind.DisplayName()}", () => Get(kind).SetNote(uid, note));
             any = true;
         }
         return any;

@@ -1,7 +1,7 @@
 using System.Linq;
-using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using phys1ksUI;
+using UnitySync.Common;
 using UnitySync.Textures;
 
 namespace UnitySync.Windows;
@@ -36,11 +36,7 @@ internal sealed partial class MainWindow
                     CompressState.Converting => "Converting",
                     _ => "Restoring",
                 };
-                ImGui.TextColored(Theme.Dim, $"{label}... {tc.Done} of {tc.Total}");
-                var p = ImGui.GetCursorScreenPos();
-                var h = Theme.S(6f);
-                W.ProgressBar(ImGui.GetWindowDrawList(), p, W.Avail(), h, tc.Total > 0 ? (float)tc.Done / tc.Total : 0f);
-                ImGui.Dummy(new Vector2(W.Avail(), h));
+                ProgressRow(label, tc.Done, tc.Total);
                 if (tc.State == CompressState.Converting)
                 {
                     if (W.SecondaryButton("Stop after this texture##texcancel"))
@@ -54,7 +50,7 @@ internal sealed partial class MainWindow
                 break;
             case CompressState.Converted:
                 W.TextWrapped($"Converted {tc.ConvertedCount} {(tc.ConvertedCount == 1 ? "texture" : "textures")}, about " +
-                              $"{Bytes(tc.ConvertedSaving)} lighter." +
+                              $"{Format.Bytes(tc.ConvertedSaving)} lighter." +
                               (tc.FailedCount > 0 ? $" {tc.FailedCount} couldn't be converted and were left as they were." : string.Empty) +
                               (tc.Cancelled ? " Stopped before the rest; check again to continue." : string.Empty) +
                               " The sync clients send the new files the next time your appearance updates.", Theme.Positive);
@@ -99,14 +95,14 @@ internal sealed partial class MainWindow
         var possible = tc.Found.Sum(t => t.Saving);
         var small = tc.Found.Where(t => t.Small && !t.IdMap).ToList();
         var idMaps = tc.Found.Count(t => t.IdMap);
-        W.TextWrapped($"{tc.Found.Count:N0} uncompressed {(tc.Found.Count == 1 ? "texture" : "textures")} ({Bytes(total)}) in " +
-                      $"{tc.Found.Select(t => t.Mod).Distinct().Count():N0} of your {where}. Compressing all of them could save up to {Bytes(possible)}.",
+        W.TextWrapped($"{tc.Found.Count:N0} uncompressed {(tc.Found.Count == 1 ? "texture" : "textures")} ({Format.Bytes(total)}) in " +
+                      $"{tc.Found.Select(t => t.Mod).Distinct().Count():N0} of your {where}. Compressing all of them could save up to {Format.Bytes(possible)}.",
                       Theme.Ink);
         if (small.Count > 0 || idMaps > 0)
             W.TextWrapped("Left unticked (recommended): " +
                           string.Join(", ", new[]
                           {
-                              small.Count > 0 ? $"{small.Count:N0} under 1024x1024 (only {Bytes(small.Sum(t => t.Saving))}; not worth the risk)" : null,
+                              small.Count > 0 ? $"{small.Count:N0} under 1024x1024 (only {Format.Bytes(small.Sum(t => t.Saving))}; not worth the risk)" : null,
                               idMaps > 0 ? $"{idMaps:N0} dye ID maps (compression breaks dyes)" : null,
                           }.Where(x => x != null)) + ".", Theme.Faint);
         using (W.FoldCard("texlist", "Textures", $"{selected.Count} of {tc.Found.Count}", out texturesListOpen, defaultOpen: false))
@@ -127,10 +123,10 @@ internal sealed partial class MainWindow
                     ImGui.SameLine();
                     ImGui.TextColored(t.Risky ? Theme.Warning : Theme.Ink, System.IO.Path.GetFileName(t.Path));
                     if (ImGui.IsItemHovered())
-                        W.Tooltip($"{t.Relative}\n{t.Width}x{t.Height} {t.Format}, {Bytes(t.Size)}\nSaves about {Bytes(t.Saving)}" +
+                        W.Tooltip($"{t.Relative}\n{t.Width}x{t.Height} {t.Format}, {Format.Bytes(t.Size)}\nSaves about {Format.Bytes(t.Saving)}" +
                                   (t.Risky ? "\n\nUnticked: small or an ID map, which may hold exact values that compression would change." : string.Empty));
                     ImGui.SameLine();
-                    ImGui.TextColored(Theme.Faint, $"{t.Mod} · {Bytes(t.Saving)}");
+                    ImGui.TextColored(Theme.Faint, $"{t.Mod} · {Format.Bytes(t.Saving)}");
                 }
                 if (tc.Found.Count > shown)
                 {
@@ -150,7 +146,7 @@ internal sealed partial class MainWindow
         }
         W.Spacer();
         var saving = selected.Sum(t => t.Saving);
-        if (W.PrimaryButton($"Compress {selected.Count:N0} (saves {Bytes(saving)})##texgo", enabled: selected.Count > 0))
+        if (W.PrimaryButton($"Compress {selected.Count:N0} (saves {Format.Bytes(saving)})##texgo", enabled: selected.Count > 0))
         {
             if (tc.ScannedEverything)
             {
@@ -180,7 +176,7 @@ internal sealed partial class MainWindow
         {
             ImGui.PushID(backup.Folder);
             ImGui.AlignTextToFramePadding();
-            ImGui.TextColored(Theme.Dim, $"{backup.When:g} · {backup.Count} {(backup.Count == 1 ? "texture" : "textures")} · {Bytes(backup.Bytes)}");
+            ImGui.TextColored(Theme.Dim, $"{backup.When:g} · {backup.Count} {(backup.Count == 1 ? "texture" : "textures")} · {Format.Bytes(backup.Bytes)}");
             var buttons = ImGui.CalcTextSize("Restore").X + ImGui.CalcTextSize("Delete").X + ImGui.GetStyle().FramePadding.X * 4 +
                           ImGui.GetStyle().ItemSpacing.X;
             ImGui.SameLine();
@@ -219,18 +215,18 @@ internal sealed partial class MainWindow
                   "It applies everywhere those mods are used: every character, every outfit, every collection.",
                   "I understand, continue"),
             2 => ("Compress all mods (2 of 3)",
-                  $"Every original is backed up first: {Bytes(needed)} in UnitySync's config folder" +
-                  (free >= 0 ? $" ({Bytes(free)} free on that drive)." : "."),
+                  $"Every original is backed up first: {Format.Bytes(needed)} in UnitySync's config folder" +
+                  (free >= 0 ? $" ({Format.Bytes(free)} free on that drive)." : "."),
                   "If you reinstall or update a mod, it comes back uncompressed, and restoring a backup afterwards would put the OLD files over the new version.",
                   "Continue"),
             _ => ("Compress all mods (3 of 3)",
-                  $"Last chance. Convert {selected.Count:N0} textures now, saving about {Bytes(selected.Sum(t => t.Saving))}?",
+                  $"Last chance. Convert {selected.Count:N0} textures now, saving about {Format.Bytes(selected.Sum(t => t.Saving))}?",
                   "This can take a while; you can stop it part way. Some textures may look slightly different; restore the backup if they do.",
                   "Compress them"),
         };
         if (compressAllStep == 2 && free >= 0 && free < needed + (512L << 20))
         {
-            message = $"Not enough free space for the backup: it needs {Bytes(needed)} and the drive has {Bytes(free)}. Untick some textures or free up space first.";
+            message = $"Not enough free space for the backup: it needs {Format.Bytes(needed)} and the drive has {Format.Bytes(free)}. Untick some textures or free up space first.";
             detail = null;
             confirm = "OK";
             if (Modal.Confirm(title, ref compressAllOpen, message, confirm))

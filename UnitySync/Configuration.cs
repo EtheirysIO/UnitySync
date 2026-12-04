@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
 using Dalamud.Configuration;
 using phys1ksUI;
 using UnitySync.Clients;

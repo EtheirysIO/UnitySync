@@ -1,9 +1,8 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
 using Dalamud.Bindings.ImGui;
-using Dalamud.Interface;
 using phys1ksUI;
+using UnitySync.Common;
 using UnitySync.Clients;
 using UnitySync.Health;
 
@@ -31,22 +30,15 @@ internal sealed partial class MainWindow
         {
             case DedupeState.Scanning or DedupeState.Linking:
             {
-                var fraction = dedupe.Total > 0 ? (float)dedupe.Done / dedupe.Total : 0f;
-                var label = dedupe.State == DedupeState.Scanning
-                    ? dedupe.Total > 0 ? $"Comparing files... {dedupe.Done:N0} of {dedupe.Total:N0}" : "Listing files..."
-                    : $"Linking... {dedupe.Done:N0} of {dedupe.Total:N0}";
-                ImGui.TextColored(Theme.Dim, label);
-                var p = ImGui.GetCursorScreenPos();
-                var h = Theme.S(6f);
-                W.ProgressBar(ImGui.GetWindowDrawList(), p, W.Avail(), h, fraction);
-                ImGui.Dummy(new Vector2(W.Avail(), h));
+                var label = dedupe.State == DedupeState.Linking ? "Linking" : dedupe.Total > 0 ? "Comparing files" : "Listing files";
+                ProgressRow(label, dedupe.Done, dedupe.Total);
                 return;
             }
             case DedupeState.Scanned:
                 DrawScanResult(dedupe, blocked);
                 return;
             case DedupeState.Linked:
-                W.TextWrapped($"Freed {Bytes(dedupe.LinkedBytes)}: {dedupe.LinkedFiles:N0} files now share one copy." +
+                W.TextWrapped($"Freed {Format.Bytes(dedupe.LinkedBytes)}: {dedupe.LinkedFiles:N0} files now share one copy." +
                               (dedupe.SkippedFiles > 0 ? $" {dedupe.SkippedFiles:N0} were in use or changed and were left as they were; scan again later to get them too." : string.Empty),
                               Theme.Positive);
                 W.Spacer();
@@ -70,25 +62,25 @@ internal sealed partial class MainWindow
         if (dedupe.DuplicateFiles == 0)
         {
             W.TextWrapped("No duplicates: every client's files are its own or already shared." +
-                          (dedupe.AlreadySharedBytes > 0 ? $" ({Bytes(dedupe.AlreadySharedBytes)} already shared.)" : string.Empty), Theme.Dim);
+                          (dedupe.AlreadySharedBytes > 0 ? $" ({Format.Bytes(dedupe.AlreadySharedBytes)} already shared.)" : string.Empty), Theme.Dim);
         }
         else
         {
-            W.TextWrapped($"{dedupe.DuplicateFiles:N0} files ({Bytes(dedupe.DuplicateBytes)}) are stored twice.", Theme.Ink);
+            W.TextWrapped($"{dedupe.DuplicateFiles:N0} files ({Format.Bytes(dedupe.DuplicateBytes)}) are stored twice.", Theme.Ink);
             var byClient = config.Priority.Where(dedupe.BytesByClient.ContainsKey)
-                                 .Select(k => $"{Bytes(dedupe.BytesByClient[k])} in {k.DisplayName()}'s cache");
+                                 .Select(k => $"{Format.Bytes(dedupe.BytesByClient[k])} in {k.DisplayName()}'s cache");
             W.TextWrapped($"Copies: {string.Join(", ", byClient)}. They'd link to the copy of the first client in the order that has the file.",
                           Theme.Faint);
             if (dedupe.AlreadySharedBytes > 0)
-                W.TextWrapped($"{Bytes(dedupe.AlreadySharedBytes)} already shared from before.", Theme.Faint);
+                W.TextWrapped($"{Format.Bytes(dedupe.AlreadySharedBytes)} already shared from before.", Theme.Faint);
         }
         if (dedupe.OtherDriveBytes > 0)
-            W.TextWrapped($"{Bytes(dedupe.OtherDriveBytes)} more are duplicates on different drives, which can't share a file. " +
+            W.TextWrapped($"{Format.Bytes(dedupe.OtherDriveBytes)} more are duplicates on different drives, which can't share a file. " +
                           "Putting the cache folders on one drive would let them.", Theme.Warning);
         W.Spacer();
         if (dedupe.DuplicateFiles > 0)
         {
-            if (W.PrimaryButton($"Free {Bytes(dedupe.DuplicateBytes)}##dedupelink", enabled: blocked == null))
+            if (W.PrimaryButton($"Free {Format.Bytes(dedupe.DuplicateBytes)}##dedupelink", enabled: blocked == null))
                 dedupe.Link();
             ImGui.SameLine();
         }
@@ -111,10 +103,4 @@ internal sealed partial class MainWindow
         return folders;
     }
 
-    private static string Bytes(long bytes) => bytes switch
-    {
-        >= 1L << 30 => $"{bytes / (double)(1L << 30):0.0} GiB",
-        >= 1L << 20 => $"{bytes / (double)(1L << 20):0} MiB",
-        _ => $"{bytes / 1024.0:0} KiB",
-    };
 }

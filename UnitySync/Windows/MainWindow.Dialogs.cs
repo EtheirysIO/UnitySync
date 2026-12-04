@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using System.Numerics;
 using Dalamud.Bindings.ImGui;
 using phys1ksUI;
 using UnitySync.Clients;
@@ -58,7 +57,7 @@ internal sealed partial class MainWindow
         }
         W.Spacer();
 
-        var targets = config.Priority.Where(k => addOn.Contains(k) && hub.Get(k).CanAct).ToList();
+        var targets = config.Priority.Where(k => addOn.Contains(k) && hub.Get(k).CanDo(ClientFeature.AddRemove)).ToList();
         var ready = addUid.Trim().Length > 0 && targets.Count > 0;
         if (W.PrimaryButton("Add##addgo", enabled: ready))
         {
@@ -83,7 +82,7 @@ internal sealed partial class MainWindow
 
     private void DrawNoteModal() => Modal.Draw("Note", ref noteOpen, () =>
     {
-        var person = hub.People.FirstOrDefault(p => p.Key == noteKey);
+        var person = hub.Find(noteKey);
         if (person == null)
         {
             Modal.Close(ref noteOpen);
@@ -116,14 +115,14 @@ internal sealed partial class MainWindow
     {
         if (!removeOpen)
             return;
-        var person = hub.People.FirstOrDefault(p => p.Key == removeKey);
+        var person = hub.Find(removeKey);
         if (person == null)
         {
             removeOpen = false;
             return;
         }
         var on = hub.DirectOn(person);
-        var where = string.Join(", ", on.Select(k => k.DisplayName()));
+        var where = SyncClients.Names(on);
         if (Modal.Confirm("Remove pair", ref removeOpen, $"Remove {person.DisplayName} on {where}?", "Remove", danger: true,
                           detail: "Only the direct pairs are removed. Syncshells you share stay, and so does syncing through them."))
             hub.RemoveEverywhere(person);

@@ -14,6 +14,9 @@ internal static class LoadedPlugins
     private static object? pluginManager;
     private static string? lastError;
 
+    // The plugin manager is a Dalamud singleton: if it can't be reached once, it won't be later. Try once, log once.
+    private static bool failed;
+
     /// <summary>Why the plugin manager couldn't be reached, if it couldn't.</summary>
     public static string? Error => lastError;
 
@@ -36,7 +39,7 @@ internal static class LoadedPlugins
 
     private static object? GetPluginManager()
     {
-        if (pluginManager != null)
+        if (pluginManager != null || failed)
             return pluginManager;
         try
         {
@@ -50,6 +53,7 @@ internal static class LoadedPlugins
         }
         catch (Exception ex)
         {
+            failed = true;
             lastError = $"Dalamud's plugin manager couldn't be reached: {ex.GetBaseException().Message}";
             Plugin.Log.Error(ex, "[UnitySync] Couldn't reach Dalamud's PluginManager");
         }

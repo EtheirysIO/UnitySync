@@ -113,7 +113,7 @@ internal sealed partial class MainWindow
                     : $"Pause the whole syncshell on {name}. Members you also pair with directly, or paused as sticky, aren't affected.";
         ImGui.SetCursorScreenPos(new Vector2(buttonX, cy - buttonSize * 0.5f));
         var icon = pending ? FontAwesomeIcon.Hourglass : g.WePaused ? FontAwesomeIcon.Play : FontAwesomeIcon.Pause;
-        if (W.IconButton(icon, "##shellpause", tooltip, enabled: client.CanAct && !pending, size: buttonSize))
+        if (W.IconButton(icon, "##shellpause", tooltip, enabled: client.CanDo(ClientFeature.SyncshellPause) && !pending, size: buttonSize))
             hub.SetGroupPaused(g.Client, g, !g.WePaused);
 
         var count = $"{row.Online}/{row.Total}";

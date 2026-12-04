@@ -47,13 +47,8 @@ internal sealed class LightlessClient() : SyncClient(SyncClientKind.Lightless)
         need(ClientFeature.Reload, HasMember(pairType, "ApplyLastReceivedData"), "Pair.ApplyLastReceivedData");
     }
 
-    protected override void ReloadCore(object pair) => Reflect.Call(pair, "ApplyLastReceivedData", true);
-
     /// <summary>Lightless's Pair has no SetNote: its (internal) ServerConfigurationManager.SetNoteForUid saves it.</summary>
     protected override void SetNoteCore(object pair, string uid, string note) =>
         Reflect.Call(ResolveService("ServerConfigurationManager") ?? throw new System.InvalidOperationException("No ServerConfigurationManager."),
                      "SetNoteForUid", uid, note, true);
-
-    protected override object? FindPair(string uid) =>
-        Reflect.TryCall(PairManagerOrNull, "GetPairByUID", out var pair, uid) ? pair : base.FindPair(uid);
 }

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Threading.Tasks;
 using UnitySync.Interop;
 
 namespace UnitySync.Clients;
@@ -38,8 +37,6 @@ internal static class ClientFeatures
 /// <summary>Feature checks, and the actions beyond pausing: reload, notes, always-allow.</summary>
 internal abstract partial class SyncClient
 {
-    private const BindingFlags AllMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
-
     private Dictionary<ClientFeature, string> missing = [];
     private bool pairProbed;
     private bool apiProbed;
@@ -50,6 +47,9 @@ internal abstract partial class SyncClient
 
     /// <summary>Attached, and this feature's members were found.</summary>
     public bool Can(ClientFeature feature) => Snapshot.Link == ClientLink.Attached && !missing.ContainsKey(feature);
+
+    /// <summary>Connected to its server and this feature is available: a server action can be sent now.</summary>
+    public bool CanDo(ClientFeature feature) => CanAct && Can(feature);
 
     private void ResetProbe()
     {
@@ -103,22 +103,28 @@ internal abstract partial class SyncClient
     /// </summary>
     protected abstract void ProbeClient(Type? pairType, object? perfConfig, Action<ClientFeature, bool, string> need);
 
-    protected static bool HasMember(Type? type, string name)
-    {
-        for (var t = type; t != null; t = t.BaseType)
-        {
-            if (t.GetMember(name, AllMembers | BindingFlags.DeclaredOnly).Length > 0)
-                return true;
-        }
-        return false;
-    }
+    protected static bool HasMember(Type? type, string name) => Reflect.HasMember(type, name);
 
-    private object RequirePair(ClientFeature feature, string uid)
+    /// <summary>Throws unless this feature is available (attached, members found).</summary>
+    private void Require(ClientFeature feature)
     {
         if (!Can(feature))
             throw new InvalidOperationException(missing.TryGetValue(feature, out var what)
                 ? $"{Kind.DisplayName()} {Snapshot.Version} doesn't support {feature.Label()} ({what} is missing)."
                 : $"{Kind.DisplayName()} isn't attached.");
+    }
+
+    /// <summary>Throws unless this feature is available and the client is connected to its server.</summary>
+    private void RequireConnected(ClientFeature feature)
+    {
+        Require(feature);
+        if (!CanAct)
+            throw new InvalidOperationException($"{Kind.DisplayName()} isn't connected.");
+    }
+
+    private object RequirePair(ClientFeature feature, string uid)
+    {
+        Require(feature);
         return FindPair(uid) ?? throw new InvalidOperationException($"{Kind.DisplayName()} has no pair {uid}.");
     }
 
@@ -127,7 +133,8 @@ internal abstract partial class SyncClient
     /// <summary>Applies the pair's last received appearance again, forced (their mods redrawn). Framework thread.</summary>
     public void Reload(string uid) => ReloadCore(RequirePair(ClientFeature.Reload, uid));
 
-    protected abstract void ReloadCore(object pair);
+    /// <summary>Re-applies the pair's last data (Lightless, Snowcloak; PlayerSync overrides).</summary>
+    protected virtual void ReloadCore(object pair) => Reflect.Call(pair, "ApplyLastReceivedData", true);
 
     // ---------------------------------------------------------------- notes
 
@@ -181,17 +188,4 @@ internal abstract partial class SyncClient
             need(ClientFeature.AlwaysAllow, Reflect.Get(perfConfig, list) is ICollection<string>, $"PlayerPerformanceConfig.{list}");
     }
 
-    /// <summary>Runs a client call and reports a failure as a faulted task (for <see cref="Sync.SyncHub"/>'s Run).</summary>
-    public static Task Attempt(Action action)
-    {
-        try
-        {
-            action();
-            return Task.CompletedTask;
-        }
-        catch (Exception ex)
-        {
-            return Task.FromException(ex is TargetInvocationException { InnerException: { } inner } ? inner : ex);
-        }
-    }
 }
