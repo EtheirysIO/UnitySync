@@ -1,6 +1,6 @@
 # UnitySync: NASC (Not Another Sync Client)
 
-<img src="UnitySync/images/icon.png" alt="UnitySync" width="128" align="right" />
+<img src="UnitySync/images/icon-256.png" alt="UnitySync" width="128" align="right" />
 
 A Dalamud plugin for Final Fantasy XIV that manages **PlayerSync**, **Lightless** and **Snowcloak** together.
 
