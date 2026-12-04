@@ -119,48 +119,103 @@ internal abstract partial class SyncClient
     // ---------------------------------------------------------------- refresh
 
     /// <summary>Reads the client again. Framework thread only.</summary>
-    public void Refresh()
+    /// <summary>A read in progress (it can take several frames), and what it produces when done.</summary>
+    private IEnumerator<bool>? reading;
+    private ClientSnapshot? read;
+
+    /// <summary>
+    /// Reads the client again, a part per frame: returns false when it stopped because this frame's time is used up
+    /// (<paramref name="frame"/> past <paramref name="budgetMs"/>); call again next frame to go on. True when done, and
+    /// <see cref="Snapshot"/> is the new picture. Reading every pair in one go took several milliseconds per client with
+    /// many pairs: a stutter once a second. Framework thread.
+    /// </summary>
+    public bool Refresh(System.Diagnostics.Stopwatch frame, double budgetMs)
     {
-        var (installed, loaded, version) = LoadedPlugins.Status(Plugin.PluginInterface, Kind.InternalName());
-        if (!installed || !loaded)
+        if (reading == null)
         {
-            Detach();
-            Snapshot = ClientSnapshot.Empty(Kind, installed ? ClientLink.NotLoaded : ClientLink.NotInstalled, version);
-            return;
+            var (installed, loaded, version) = LoadedPlugins.Status(Plugin.PluginInterface, Kind.InternalName());
+            if (!installed || !loaded)
+            {
+                Detach();
+                Snapshot = ClientSnapshot.Empty(Kind, installed ? ClientLink.NotLoaded : ClientLink.NotInstalled, version);
+                return true;
+            }
+            try
+            {
+                if (!Attach())
+                {
+                    Snapshot = ClientSnapshot.Empty(Kind, ClientLink.Starting, version, LoadedPlugins.Error);
+                    return true;
+                }
+            }
+            catch (Exception ex)
+            {
+                Failed(ex, version);
+                return true;
+            }
+            readVersion = version;
+            reading = Read(version).GetEnumerator();
         }
 
         try
         {
-            if (!Attach())
+            while (reading.MoveNext())
             {
-                Snapshot = ClientSnapshot.Empty(Kind, ClientLink.Starting, version, LoadedPlugins.Error);
-                return;
+                if (frame.Elapsed.TotalMilliseconds >= budgetMs)
+                    return false;
             }
-            Snapshot = Read(version);
+            reading.Dispose();
+            reading = null;
+            Snapshot = read!;
+            read = null;
             lastLoggedError = null;
-        }
-        catch (Exception ex) when (Interop.Errors.Unwrap(ex) is InvalidOperationException ioe &&
-                                   (ioe.TargetSite?.Name.Contains("EnumFailedVersion", StringComparison.Ordinal) ?? false))
-        {
-            // The client changed a list while we read it (its own background work). Keep the last picture; next tick retries.
-        }
-        catch (Exception ex) when (ex is ObjectDisposedException || ex.GetBaseException() is ObjectDisposedException)
-        {
-            // The client is unloading or reloading: its host is gone. Find the new one next time.
-            Detach();
-            Snapshot = ClientSnapshot.Empty(Kind, ClientLink.Starting, version);
+            return true;
         }
         catch (Exception ex)
         {
-            Detach();
-            var message = ex.GetBaseException().Message;
-            if (message != lastLoggedError)
-            {
-                lastLoggedError = message;
-                Plugin.Log.Error(ex, $"[UnitySync] Reading {Kind.DisplayName()} failed");
-            }
-            Snapshot = ClientSnapshot.Empty(Kind, ClientLink.Error, version, message);
+            reading = null;
+            read = null;
+            Failed(ex, readVersion);
+            return true;
         }
+    }
+
+    private Version? readVersion;
+
+    /// <summary>A whole read in one go (Self-test).</summary>
+    private ClientSnapshot ReadNow(Version? version)
+    {
+        foreach (var _ in Read(version))
+        {
+        }
+        var result = read!;
+        read = null;
+        return result;
+    }
+
+    /// <summary>A read went wrong: keep the last picture, or show the client as reloading or broken.</summary>
+    private void Failed(Exception ex, Version? version)
+    {
+        if (Interop.Errors.Unwrap(ex) is InvalidOperationException ioe &&
+            (ioe.TargetSite?.Name.Contains("EnumFailedVersion", StringComparison.Ordinal) ?? false))
+        {
+            // The client changed a list while we read it (its own background work). Keep the last picture; next tick retries.
+            return;
+        }
+        Detach();
+        if (ex is ObjectDisposedException || ex.GetBaseException() is ObjectDisposedException)
+        {
+            // The client is unloading or reloading: its host is gone. Find the new one next time.
+            Snapshot = ClientSnapshot.Empty(Kind, ClientLink.Starting, version);
+            return;
+        }
+        var message = ex.GetBaseException().Message;
+        if (message != lastLoggedError)
+        {
+            lastLoggedError = message;
+            Plugin.Log.Error(ex, $"[UnitySync] Reading {Kind.DisplayName()} failed");
+        }
+        Snapshot = ClientSnapshot.Empty(Kind, ClientLink.Error, version, message);
     }
 
     /// <summary>Finds the client's instance and services. False while it's still starting.</summary>
@@ -200,6 +255,9 @@ internal abstract partial class SyncClient
         if (instance != null)
             Reflect.ForgetMembers(); // a client went away or reloaded: let its old types go
         instance = null;
+        reading?.Dispose();
+        reading = null;
+        read = null;
         services = null;
         api = null;
         pairManager = null;
@@ -337,22 +395,36 @@ internal abstract partial class SyncClient
         }
     }
 
-    private ClientSnapshot Read(Version? version)
+    /// <summary>
+    /// Reads everything, yielding every few pairs so <see cref="Refresh"/> can stop and go on next frame. The pair and
+    /// syncshell objects are listed first (cheap) and read afterwards, so the client changing its lists meanwhile
+    /// doesn't matter. Sets <see cref="read"/> at the end.
+    /// </summary>
+    private IEnumerable<bool> Read(Version? version)
     {
+        const int PerStep = 16;
         var state = Reflect.Get(api, "ServerState")?.ToString() ?? "Unknown";
         var connected = Reflect.GetBool(api, "IsConnected");
         var uid = Reflect.GetString(api, "UID");
         var displayName = Reflect.GetString(api, "DisplayName");
 
+        var groupObjects = EnumerateGroups(pairManager!).Select(g => (g.Group, Members: g.Members.ToList())).ToList();
+        yield return true;
+        var pairObjects = EnumeratePairs(pairManager!).ToList();
+        yield return true;
+        var step = 0;
+
         // Groups first: pairs list which syncshells they're in.
         var groups = new List<GroupView>();
         var gidsByUid = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var (group, members) in EnumerateGroups(pairManager!))
+        foreach (var (group, members) in groupObjects)
         {
             var gid = Gid(group)!;
             var memberUids = new List<string>();
             foreach (var member in members)
             {
+                if (++step % PerStep == 0)
+                    yield return true; // a big syncshell: hundreds of members
                 if (Uid(member) is not { } muid)
                     continue;
                 memberUids.Add(muid);
@@ -367,12 +439,15 @@ internal abstract partial class SyncClient
                 Reflect.GetString(Reflect.Get(group, "Owner"), "AliasOrUID"),
                 Reflect.HasFlag(Reflect.Get(group, "GroupUserPermissions"), "Paused"),
                 memberUids));
+            yield return true;
         }
 
         BeginRead();
         var pairs = new List<PairView>();
-        foreach (var pair in EnumeratePairs(pairManager!))
+        foreach (var pair in pairObjects)
         {
+            if (++step % PerStep == 0)
+                yield return true;
             var userData = Reflect.Get(pair, "UserData");
             var uidValue = Reflect.GetString(userData, "UID");
             if (string.IsNullOrEmpty(uidValue))
@@ -395,7 +470,7 @@ internal abstract partial class SyncClient
         }
 
         Probe();
-        return new ClientSnapshot(Kind, ClientLink.Attached, version, null, state, connected, uid, displayName,
+        read = new ClientSnapshot(Kind, ClientLink.Attached, version, null, state, connected, uid, displayName,
                                   pairs, groups, ReadHandled(), Reflect.Get(api, "OnlineUsers") is int online ? online : 0);
     }
 

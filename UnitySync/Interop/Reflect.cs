@@ -67,7 +67,11 @@ internal static class Reflect
     /// Drops every cached member. Called when a client detaches, so the cache doesn't keep a reloaded client's types
     /// (and with them its unloadable load context) alive.
     /// </summary>
-    public static void ForgetMembers() => Members.Clear();
+    public static void ForgetMembers()
+    {
+        Members.Clear();
+        Methods.Clear();
+    }
 
     private static MemberInfo? FindMember(Type type, string name) =>
         Members.GetOrAdd((type, name), static key =>
@@ -85,8 +89,19 @@ internal static class Reflect
             return null;
         });
 
-    /// <summary>Finds an instance or static method by name whose parameters accept these arguments.</summary>
+    private static readonly ConcurrentDictionary<(Type, string, string), MethodInfo?> Methods = new();
+
+    /// <summary>
+    /// Finds an instance or static method by name whose parameters accept these arguments. Remembered per type, name and
+    /// argument types: searching a type's methods is slow, and some are called for every pair every second.
+    /// </summary>
     public static MethodInfo? FindMethod(Type type, string name, params object?[] args)
+    {
+        var signature = args.Length == 0 ? string.Empty : string.Join(',', args.Select(a => a?.GetType().FullName ?? "null"));
+        return Methods.GetOrAdd((type, name, signature), _ => SearchMethod(type, name, args));
+    }
+
+    private static MethodInfo? SearchMethod(Type type, string name, object?[] args)
     {
         for (var t = type; t != null; t = t.BaseType)
         {

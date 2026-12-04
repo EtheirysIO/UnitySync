@@ -44,7 +44,7 @@ internal abstract partial class SyncClient
         });
         Run("Read pairs and syncshells", () =>
         {
-            var fresh = Read(s.Version);
+            var fresh = ReadNow(s.Version);
             return $"{fresh.Pairs.Count} pairs, {fresh.Groups.Count} syncshells, connection: {fresh.ServerState}";
         });
         Run("Who it's loading (IPC)", () =>

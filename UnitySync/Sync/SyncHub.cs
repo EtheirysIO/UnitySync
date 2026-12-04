@@ -99,33 +99,141 @@ internal sealed partial class SyncHub : IDisposable
     /// <summary>Save soon (batched).</summary>
     public void MarkDirty() => configDirty = true;
 
+    /// <summary>The longest a refresh may take in one frame (it goes on next frame), well under one frame's time.</summary>
+    private const double FrameBudgetMs = 1.5;
+
+    /// <summary>Which part of the refresh is next: a client's index, then <see cref="FinishStep"/>; -1 when idle.</summary>
+    private int step = -1;
+    private int FinishStep => Clients.Count;
+    private RefreshTiming? timing;
+
+    /// <summary>
+    /// Once a second: read the clients, merge them, act. Spread over as many frames as it needs (each client reads a
+    /// part per frame, the merge and the rest get a frame of their own), so no frame spends more than about
+    /// <see cref="FrameBudgetMs"/> here.
+    /// </summary>
     private void OnUpdate(IFramework framework)
     {
         var now = DateTime.UtcNow;
-        if (now < nextRefresh)
-            return;
-        nextRefresh = now + RefreshEvery;
+        if (step < 0)
+        {
+            if (now < nextRefresh)
+                return;
+            nextRefresh = now + RefreshEvery;
+            step = 0;
+            timing = new RefreshTiming();
+        }
 
-        foreach (var client in Clients)
-            client.Refresh();
+        var frame = System.Diagnostics.Stopwatch.StartNew();
+        timing!.NewFrame();
+        while (step < FinishStep)
+        {
+            var client = Clients[step];
+            var done = client.Refresh(frame, FrameBudgetMs);
+            timing.Mark(client.Kind.DisplayName(), frame);
+            if (!done)
+                return;
+            step++;
+            if (frame.Elapsed.TotalMilliseconds >= FrameBudgetMs)
+                return;
+        }
+
+        step = -1;
         ExpirePending(now);
         People = Merge(Interop.CharacterKeys.Nearby());
         Counts = PeopleCounts.Of(People);
+        timing.Mark("merge", frame);
         NoticePerformancePauses();
         Autopilot.Tick(People, now);
+        timing.Mark("autopilot", frame);
         Cache.Tick(now);
+        timing.Mark("cache", frame);
         Performance.Tick(now);
+        timing.Mark("performance", frame);
         Maintain(now);
+        timing.Mark("maintain", frame);
         Version++;
 
-        if (configDirty && now >= nextSave)
+        if (configDirty && now >= nextSave && !saving)
         {
             configDirty = false;
             nextSave = now + SaveEvery;
-            Plugin.SaveConfig();
+            SaveInBackground();
+            timing.Mark("save config", frame);
         }
+        timing.Report();
+        timing = null;
     }
 
+    private volatile bool saving;
+
+    /// <summary>
+    /// Saves the config off the game thread: writing it (and flushing it to disk) can take tens of milliseconds, a
+    /// visible hitch. If the config changes while it's being written (the list being saved changes under it), it's
+    /// simply saved again on the next tick.
+    /// </summary>
+    private void SaveInBackground()
+    {
+        saving = true;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                Plugin.SaveConfig();
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Debug(ex, "[UnitySync] Config save retried next time");
+                configDirty = true;
+            }
+            finally
+            {
+                saving = false;
+            }
+        });
+    }
+
+    /// <summary>
+    /// How long a refresh took: the longest single frame (what stutters) and the steps in it. A refresh with a frame
+    /// over <see cref="SlowMs"/> is logged, at most every 30 seconds.
+    /// </summary>
+    private sealed class RefreshTiming
+    {
+        private const double SlowMs = 16; // a frame at 60 fps: longer and the game visibly stutters
+        private static DateTime nextLog;
+        private readonly List<string> steps = [];
+        private List<string> current = [];
+        private double last, worst;
+        private int frames;
+
+        public void NewFrame()
+        {
+            frames++;
+            current = [];
+            last = 0;
+        }
+
+        public void Mark(string step, System.Diagnostics.Stopwatch frame)
+        {
+            var at = frame.Elapsed.TotalMilliseconds;
+            current.Add($"{step} {at - last:0.0}");
+            last = at;
+            if (at > worst)
+            {
+                worst = at;
+                steps.Clear();
+                steps.AddRange(current);
+            }
+        }
+
+        public void Report()
+        {
+            if (worst < SlowMs || DateTime.UtcNow < nextLog)
+                return;
+            nextLog = DateTime.UtcNow.AddSeconds(30);
+            Plugin.Log.Warning($"[UnitySync] Slow refresh: {worst:0.0} ms in one frame, over {frames} frames ({string.Join(", ", steps)} ms).");
+        }
+    }
 
     // ---------------------------------------------------------------- merging
 

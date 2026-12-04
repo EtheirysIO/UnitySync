@@ -7,7 +7,7 @@
       The release workflow refuses a tag whose numeric part does not match this value: add a "## X.Y.Z.W" section
       to CHANGELOG.md, bump it here, commit, then tag vX.Y.Z.W (or vX.Y.Z.W-test1 for the testing channel).
     -->
-    <Version>1.0.2.0</Version>
+    <Version>1.0.2.1</Version>
     <Description>Not another sync client: one manager for PlayerSync, Lightless and Snowcloak.</Description>
     <PackageLicenseExpression>AGPL-3.0-or-later</PackageLicenseExpression>
     <PackageProjectUrl>https://repo.etheirys.io/plugin/unitysync</PackageProjectUrl>

@@ -44,6 +44,12 @@ internal sealed class SoundMute : IDisposable
     private readonly ConcurrentDictionary<string, byte> writing = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, byte> failed = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Silent copies known to be on disk (source file → copy), so the once-a-second check never touches the disk.</summary>
+    private readonly ConcurrentDictionary<string, string> ready = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Collections already checked (installed or temporary): asked of Penumbra once per collection.</summary>
+    private readonly Dictionary<Guid, bool> installed = [];
+
     /// <summary>Per person: the collection the mod is on and what it holds, so it's only set again when either changes.</summary>
     private readonly Dictionary<string, (Guid Collection, string Paths)> applied = [];
 
@@ -137,7 +143,13 @@ internal sealed class SoundMute : IDisposable
             return "Not loaded by any sync client right now (their sounds aren't playing).";
         if (PenumbraIpc.CollectionFor(index) is not { } collection)
             return "Penumbra didn't say which collection they use.";
-        if (PenumbraIpc.IsInstalledCollection(collection) is not false)
+        if (!installed.TryGetValue(collection, out var isInstalled))
+        {
+            if (PenumbraIpc.IsInstalledCollection(collection) is not { } known)
+                return "Penumbra didn't say which collections are shared.";
+            installed[collection] = isInstalled = known;
+        }
+        if (isInstalled)
             return "They're on a shared collection, not the sync client's own for them: not muted (it would mute everyone).";
 
         var paths = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -173,21 +185,23 @@ internal sealed class SoundMute : IDisposable
     /// </summary>
     private string? SilentCopy(string gamePath, string source)
     {
+        if (ready.TryGetValue(source, out var copy))
+            return copy;
+        if (failed.ContainsKey(source) || !writing.TryAdd(source, 0))
+            return null;
+        // Off the game thread: the disk check, and the copy if it isn't there yet (from an earlier session).
         var target = Path.Combine(folder, Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(source.ToLowerInvariant()))) + ".scd");
-        if (File.Exists(target))
-            return target;
-        if (!failed.ContainsKey(source) && writing.TryAdd(source, 0))
+        Task.Run(() =>
         {
-            Task.Run(() =>
+            if (File.Exists(target) || SilentSound.Write(source, target))
+                ready[source] = target;
+            else
             {
-                if (!SilentSound.Write(source, target))
-                {
-                    failed[source] = 0;
-                    Plugin.Log.Warning($"[UnitySync] Couldn't make a silent copy of {gamePath} ({source}).");
-                }
-                writing.TryRemove(source, out _);
-            });
-        }
+                failed[source] = 0;
+                Plugin.Log.Warning($"[UnitySync] Couldn't make a silent copy of {gamePath} ({source}).");
+            }
+            writing.TryRemove(source, out _);
+        });
         return null;
     }
 

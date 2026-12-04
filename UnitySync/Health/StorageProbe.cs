@@ -22,7 +22,7 @@ internal enum DriveKind
 /// </summary>
 internal static class StorageProbe
 {
-    private static readonly Dictionary<string, DriveKind> Cache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, DriveKind> Cache = new(StringComparer.OrdinalIgnoreCase);
 
     public static DriveKind KindOf(string folder)
     {

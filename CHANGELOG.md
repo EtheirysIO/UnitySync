@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2.1
+
+- No more stutter once a second: the clients are read a little per frame instead of all at once, and settings are
+  saved and cache folders checked in the background. The worst frame went from 10-18 ms (with 50-85 ms spikes) to
+  about 7 ms.
+- Muting no longer touches the disk every second.
+
 ## 1.0.2.0
 
 - Sounds page (`/usync sounds`): who near you is playing a long custom sound (music, a modded emote), which sound and

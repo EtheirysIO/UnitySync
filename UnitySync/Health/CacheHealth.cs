@@ -36,26 +36,53 @@ internal sealed class CacheHealth
 
     public bool HasErrors => Issues.Any(i => i.Level == IssueLevel.Error);
 
-    /// <summary>Checks again if it's time (framework thread: the Penumbra IPC wants it).</summary>
+    private volatile bool checking;
+
+    /// <summary>
+    /// Checks again if it's time. Framework thread: Penumbra and the plugin list are asked here; the disk work (each
+    /// client's config file, the folders, the drives) runs in the background, except when forced (the startup report
+    /// wants the answer right away).
+    /// </summary>
     public void Tick(DateTime now, bool force = false)
     {
-        if (!force && now < nextCheck)
+        if (!force && (now < nextCheck || checking))
             return;
         nextCheck = now + CheckEvery;
-        Check();
+        var penumbra = Interop.PenumbraIpc.ModDirectory(); // null: Penumbra not loaded
+        var installed = SyncClients.DefaultPriority
+                                   .Where(k => Interop.LoadedPlugins.Status(Plugin.PluginInterface, k.InternalName()).Installed)
+                                   .ToList();
+        if (force)
+        {
+            Check(penumbra, installed);
+            return;
+        }
+        checking = true;
+        System.Threading.Tasks.Task.Run(() =>
+        {
+            try
+            {
+                Check(penumbra, installed);
+            }
+            catch (Exception ex)
+            {
+                Plugin.Log.Debug(ex, "[UnitySync] Cache check");
+            }
+            finally
+            {
+                checking = false;
+            }
+        });
     }
 
-    private void Check()
+    private void Check(string? penumbraFolder, List<SyncClientKind> installed)
     {
-        PenumbraFolder = Interop.PenumbraIpc.ModDirectory(); // null: Penumbra not loaded
+        PenumbraFolder = penumbraFolder;
 
         var caches = new List<ClientCache>();
         var issues = new List<CacheIssue>();
-        foreach (var kind in SyncClients.DefaultPriority)
+        foreach (var kind in installed)
         {
-            var (installed, _, _) = Interop.LoadedPlugins.Status(Plugin.PluginInterface, kind.InternalName());
-            if (!installed)
-                continue;
             var folder = ReadCacheFolder(kind);
             var exists = folder != null && Directory.Exists(folder);
             var drive = folder != null ? StorageProbe.KindOf(folder) : DriveKind.Unknown;
