@@ -12,7 +12,7 @@ namespace UnitySync.Sync;
 /// Owns the three clients, refreshes them on the framework thread, merges their pairs into people, runs the
 /// <see cref="Autopilot"/>, and carries out the actions the UI asks for.
 /// </summary>
-internal sealed class SyncHub : IDisposable
+internal sealed partial class SyncHub : IDisposable
 {
     private static readonly TimeSpan RefreshEvery = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan SaveEvery = TimeSpan.FromSeconds(30);
@@ -91,6 +91,7 @@ internal sealed class SyncHub : IDisposable
         Autopilot.Tick(People, now);
         Cache.Tick(now);
         Performance.Tick(now);
+        Maintain(now);
         Version++;
 
         if (configDirty && now >= nextSave)
@@ -267,9 +268,10 @@ internal sealed class SyncHub : IDisposable
     /// </summary>
     public SyncClientKind? UnpauseTarget(Person person)
     {
-        foreach (var kind in config.Priority)
+        foreach (var kind in OrderFor(person))
         {
-            if (person.Entries.TryGetValue(kind, out var e) && Get(kind).CanAct && !e.TheyPaused && e.WePaused && !IsPending(kind, e.Uid))
+            if (person.Entries.TryGetValue(kind, out var e) && Get(kind).CanAct && Get(kind).Can(ClientFeature.Pause) &&
+                !e.TheyPaused && e.WePaused && !IsPending(kind, e.Uid))
                 return kind;
         }
         return null;

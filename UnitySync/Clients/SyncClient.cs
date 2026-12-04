@@ -18,7 +18,7 @@ namespace UnitySync.Clients;
 ///
 /// Everything here runs on the framework thread: the clients' own UIs read their pair managers there too.
 /// </summary>
-internal abstract class SyncClient
+internal abstract partial class SyncClient
 {
     private readonly ICallGateSubscriber<List<nint>> handledIpc;
     private object? instance;
@@ -211,7 +211,11 @@ internal abstract class SyncClient
         pairManager = null;
         perfService = null;
         types.Clear();
+        ResetProbe();
     }
+
+    /// <summary>A singleton of the client by type name (null while detached or when it has none).</summary>
+    protected object? ResolveService(string typeName) => services != null ? Resolve(typeName) : null;
 
     private object? Resolve(string typeName) =>
         FindType(typeName) is { } type ? services!.GetService(type) : null;
@@ -230,9 +234,9 @@ internal abstract class SyncClient
         if (Snapshot.Link != ClientLink.Attached || Reflect.Get(PerformanceService, "Current") is not { } current)
             return null;
         var values = new Dictionary<PerfSetting, object>();
-        foreach (var (setting, member) in PerformanceFields.For(Kind))
+        foreach (var (setting, read) in PerformanceFields.For(Kind).Reads)
         {
-            if (Reflect.Get(current, member) is { } v and (bool or int))
+            if (read(member => Reflect.Get(current, member)) is { } v)
                 values[setting] = v;
         }
         return values;
@@ -248,19 +252,23 @@ internal abstract class SyncClient
         var service = PerformanceService;
         if (Snapshot.Link != ClientLink.Attached || Reflect.Get(service, "Current") is not { } current)
             return changed;
-        foreach (var (setting, member) in PerformanceFields.For(Kind))
+        var writes = new List<(string Member, object Value)>();
+        foreach (var write in PerformanceFields.For(Kind).Writes)
         {
-            var want = shared.Get(setting);
-            if (Reflect.Get(current, member) is { } have && have.GetType() == want.GetType() && !have.Equals(want))
-                changed.Add(setting);
+            if (Reflect.Get(current, write.Member) is not { } have)
+                continue; // this version of the client doesn't have it
+            if (PerformanceFields.ConvertTo(write.Want(shared), have.GetType()) is not { } want || have.Equals(want))
+                continue;
+            writes.Add((write.Member, want));
+            if (!changed.Contains(write.Setting))
+                changed.Add(write.Setting);
         }
-        if (changed.Count == 0)
+        if (writes.Count == 0)
             return changed;
-        var fields = PerformanceFields.For(Kind);
         SavePerformance(service!, config =>
         {
-            foreach (var setting in changed)
-                Reflect.Set(config, fields[setting], shared.Get(setting));
+            foreach (var (member, value) in writes)
+                Reflect.Set(config, member, value);
         });
         return changed;
     }
@@ -353,8 +361,10 @@ internal abstract class SyncClient
 
         BeginRead();
         var pairs = new List<PairView>();
+        object? samplePair = null;
         foreach (var pair in EnumeratePairs(pairManager!))
         {
+            samplePair ??= pair;
             var userData = Reflect.Get(pair, "UserData");
             var uidValue = Reflect.GetString(userData, "UID");
             if (string.IsNullOrEmpty(uidValue))
@@ -376,6 +386,7 @@ internal abstract class SyncClient
                 gidsByUid.TryGetValue(uidValue, out var gids) ? gids : []));
         }
 
+        Probe(samplePair);
         return new ClientSnapshot(Kind, ClientLink.Attached, version, null, state, connected, uid, displayName,
                                   pairs, groups, ReadHandled());
     }

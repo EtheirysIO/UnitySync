@@ -28,6 +28,14 @@ internal sealed partial class MainWindow
                 Plugin.SaveConfig();
             }
             W.TextWrapped("A line in chat with what the first check did. The details are always on the Activity page.", Theme.Faint);
+            W.Spacer();
+            var copyNotes = config.CopyNotes;
+            if (W.Toggle("Copy notes between clients##copynotes", ref copyNotes))
+            {
+                config.CopyNotes = copyNotes;
+                Plugin.SaveConfig();
+            }
+            W.TextWrapped("A note you set on one client is copied to the person's other clients where they have none.", Theme.Faint);
         }
         W.Spacer();
         DrawPerformanceCard();

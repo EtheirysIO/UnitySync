@@ -67,6 +67,27 @@ internal sealed partial class MainWindow
                                  shared.Warn);
             changed |= NumberRow("Warn above triangles", "##perfwtris", shared.WarnTrisThousands, 0, 10000, 25, "k",
                                  v => shared.WarnTrisThousands = v, shared.Warn);
+            W.Spacer();
+            var height = shared.HeightPause;
+            if (W.Toggle("Limit height##perfheight", ref height,
+                         tooltip: "PlayerSync and Lightless pause characters taller than this. Snowcloak removes their height change instead."))
+            {
+                shared.HeightPause = height;
+                changed = true;
+            }
+            var fixedHeight = shared.HeightFixed;
+            if (W.Toggle("By a fixed height in cm##perfheightcm", ref fixedHeight, enabled: shared.HeightPause,
+                         tooltip: "Off: a percentage of the tallest normal height for their race. On: one height for everyone."))
+            {
+                shared.HeightFixed = fixedHeight;
+                changed = true;
+            }
+            if (shared.HeightFixed)
+                changed |= NumberRow("Taller than", "##perfcm", shared.HeightCm, 50, 2000, 10, "cm", v => shared.HeightCm = v,
+                                     shared.HeightPause);
+            else
+                changed |= NumberRow("Above normal max", "##perfpct", shared.HeightPercent, 100, 1000, 10, "%",
+                                     v => shared.HeightPercent = v, shared.HeightPause);
             if (changed)
                 perf.Changed();
         }

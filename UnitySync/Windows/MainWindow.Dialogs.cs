@@ -70,6 +70,42 @@ internal sealed partial class MainWindow
             Modal.Close(ref addOpen);
     });
 
+    private bool noteOpen;
+    private string? noteKey;
+    private string noteText = string.Empty;
+
+    private void OpenNote(Person person)
+    {
+        noteKey = person.Key;
+        noteText = hub.NoteOf(person) ?? string.Empty;
+        noteOpen = true;
+    }
+
+    private void DrawNoteModal() => Modal.Draw("Note", ref noteOpen, () =>
+    {
+        var person = hub.People.FirstOrDefault(p => p.Key == noteKey);
+        if (person == null)
+        {
+            Modal.Close(ref noteOpen);
+            return;
+        }
+        var width = Theme.S(300f);
+        ImGui.PushTextWrapPos(ImGui.GetCursorPosX() + width);
+        ImGui.TextColored(Theme.Dim, $"For {person.DisplayName}, saved on every client they're on. Leave it empty to clear it.");
+        ImGui.PopTextWrapPos();
+        W.Spacer();
+        W.TextInput("##notetext", ref noteText, "Note", width, 200);
+        W.Spacer();
+        if (W.PrimaryButton("Save##notesave"))
+        {
+            hub.SetNote(person, noteText);
+            Modal.Close(ref noteOpen);
+        }
+        ImGui.SameLine();
+        if (W.SecondaryButton("Cancel##notecancel"))
+            Modal.Close(ref noteOpen);
+    });
+
     private void OpenRemove(Person person)
     {
         removeKey = person.Key;

@@ -52,6 +52,15 @@ public sealed class Configuration : IPluginConfiguration
     /// </summary>
     public Dictionary<string, string> CharacterLinks { get; set; } = new();
 
+    /// <summary>Person key → the client to prefer for them over the usual order (still fails over when it can't).</summary>
+    public Dictionary<string, SyncClientKind> Pins { get; set; } = new();
+
+    /// <summary>People (person keys) never auto-paused for performance on any client: kept in each client's own list.</summary>
+    public HashSet<string> AlwaysAllow { get; set; } = [];
+
+    /// <summary>Copy a note set on one client to the person's other clients where they have none.</summary>
+    public bool CopyNotes { get; set; } = true;
+
     /// <summary>Upgrades an older config. True when something changed.</summary>
     internal bool Normalize()
     {

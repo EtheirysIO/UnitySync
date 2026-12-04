@@ -86,6 +86,29 @@ internal sealed class SnowcloakClient() : SyncClient(SyncClientKind.Snowcloak)
         public void Invoke<T>(T value) => apply(value!);
     }
 
+    protected override void ProbeClient(Type? pairType, object? perfConfig, Action<ClientFeature, bool, string> need)
+    {
+        need(ClientFeature.AlwaysAllow, HasMember(ResolveService("BlockListStore")?.GetType(), "AddWhitelistUid"),
+             "BlockListStore.AddWhitelistUid");
+        if (pairType == null)
+            return;
+        need(ClientFeature.PerfDetection, HasMember(pairType, "IsAutoPaused"), "Pair.IsAutoPaused");
+        need(ClientFeature.Reload, HasMember(pairType, "ApplyLastReceivedData"), "Pair.ApplyLastReceivedData");
+        need(ClientFeature.Notes, HasMember(pairType, "SetNote"), "Pair.SetNote");
+    }
+
+    protected override void ReloadCore(object pair) => Reflect.Call(pair, "ApplyLastReceivedData", true);
+
+    /// <summary>Snowcloak's never-auto-pause list is its whitelist (BlockListStore), which also skips its mod stripping.</summary>
+    public override bool? IsAllowed(string uid) =>
+        Can(ClientFeature.AlwaysAllow) && Reflect.TryCall(ResolveService("BlockListStore"), "IsUidWhitelisted", out var r, uid) ? r is true : null;
+
+    public override void SetAllowed(string uid, bool allowed)
+    {
+        var store = ResolveService("BlockListStore") ?? throw new InvalidOperationException("Snowcloak's BlockListStore isn't available.");
+        Reflect.Call(store, allowed ? "AddWhitelistUid" : "RemoveWhitelistUid", uid);
+    }
+
     /// <summary>The pair's syncshell memberships (GroupPairFullInfoDto), from <c>Pair.GroupPair</c>.</summary>
     private static IEnumerable<object> Memberships(object pair) => Reflect.Values(Reflect.Get(pair, "GroupPair"));
 

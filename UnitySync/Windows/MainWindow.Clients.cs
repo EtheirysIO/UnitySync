@@ -1,5 +1,6 @@
 using Dalamud.Bindings.ImGui;
 using Dalamud.Interface;
+using System.Linq;
 using phys1ksUI;
 using UnitySync.Clients;
 using UnitySync.Health;
@@ -48,6 +49,14 @@ internal sealed partial class MainWindow
                         break;
                 }
                 DrawCacheLine(kind);
+                var missing = hub.Get(kind).Missing;
+                if (missing.Count > 0)
+                {
+                    W.TextWrapped($"Not available with this version: {string.Join(", ", missing.Keys.Select(f => f.Label()))}. " +
+                                  "Everything else works; this usually comes back with a UnitySync update.", Theme.Warning);
+                    if (ImGui.IsItemHovered())
+                        W.Tooltip(string.Join('\n', missing.Select(m => $"{m.Key.Label()}: {m.Value} not found")));
+                }
             }
             W.Spacer();
         }

@@ -354,6 +354,12 @@ internal sealed partial class MainWindow
             sb.Append("\nYou manage this person by hand.");
         if (hub.Autopilot.IsFrozen(person.Key))
             sb.Append("\nUnitySync stopped managing them: they kept switching clients. See Activity.");
+        if (hub.PinOf(person) is { } pin)
+            sb.Append("\nPrefers ").Append(pin.DisplayName()).Append('.');
+        if (hub.IsAlwaysAllowed(person))
+            sb.Append("\nAlways allowed: no performance auto-pause.");
+        if (hub.NoteOf(person) is { } note && note != person.DisplayName)
+            sb.Append("\nNote: ").Append(note);
         sb.Append("\n\nRight-click for more.");
         return sb.ToString();
     }
@@ -381,6 +387,18 @@ internal sealed partial class MainWindow
             ImGui.TextColored(Theme.Ink, person.DisplayName);
             ImGui.Separator();
 
+            if (person.Stuck && hub.UnpauseTarget(person) is { } target)
+            {
+                if (ImGui.MenuItem($"Unpause on {target.DisplayName()}"))
+                    hub.Unpause(person);
+                if (!hub.IsAlwaysAllowed(person) && ImGui.MenuItem($"Unpause on {target.DisplayName()} and always allow"))
+                {
+                    hub.SetAlwaysAllowed(person, true);
+                    hub.Unpause(person);
+                }
+                ImGui.Separator();
+            }
+
             foreach (var kind in config.Priority)
             {
                 if (!person.Entries.TryGetValue(kind, out var e))
@@ -397,7 +415,31 @@ internal sealed partial class MainWindow
                     hub.SetManaged(person, person.Manual);
                 if (hub.Autopilot.IsFrozen(person.Key) && ImGui.MenuItem("Start managing them again"))
                     hub.SetManaged(person, true);
+                if (ImGui.BeginMenu("Preferred client", config.AutoManage))
+                {
+                    var pin = hub.PinOf(person);
+                    if (ImGui.MenuItem("The usual order", string.Empty, pin == null))
+                        hub.SetPin(person, null);
+                    foreach (var kind in config.Priority)
+                    {
+                        if (person.Entries.ContainsKey(kind) && ImGui.MenuItem(kind.DisplayName(), string.Empty, pin == kind))
+                            hub.SetPin(person, kind);
+                    }
+                    ImGui.EndMenu();
+                }
             }
+
+            ImGui.Separator();
+            var reload = hub.ReloadTargets(person);
+            if (ImGui.MenuItem(reload.Count > 0 ? $"Reload their appearance ({Letters(reload)})" : "Reload their appearance",
+                               string.Empty, false, reload.Count > 0))
+                hub.Reload(person);
+            if (ImGui.MenuItem("Note...", string.Empty, false, person.Entries.Keys.Any(k => hub.Get(k).Can(ClientFeature.Notes))))
+                OpenNote(person);
+            var allowed = hub.IsAlwaysAllowed(person);
+            if (ImGui.MenuItem("Always allow (no performance auto-pause)", string.Empty, allowed,
+                               allowed || person.Entries.Keys.Any(k => hub.Get(k).Can(ClientFeature.AlwaysAllow))))
+                hub.SetAlwaysAllowed(person, !allowed);
 
             var canPair = hub.CanPairDirectly(person);
             var direct = hub.DirectOn(person);

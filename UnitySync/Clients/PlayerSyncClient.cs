@@ -26,6 +26,20 @@ internal sealed class PlayerSyncClient() : SyncClient(SyncClientKind.PlayerSync)
         wePaused && Reflect.TryCall(pair, "GetPauseReason", out var reason) &&
         reason is string text && text.Contains("threshold", System.StringComparison.OrdinalIgnoreCase);
 
+    protected override string[] AllowLists => ["UIDsToIgnore", "UIDsToIgnoreForHeightPausing"];
+
+    protected override void ProbeClient(System.Type? pairType, object? perfConfig, System.Action<ClientFeature, bool, string> need)
+    {
+        ProbeAllowLists(perfConfig, need);
+        if (pairType == null)
+            return;
+        need(ClientFeature.PerfDetection, HasMember(pairType, "GetPauseReason"), "Pair.GetPauseReason");
+        need(ClientFeature.Reload, HasMember(pairType, "ReapplyCachedData"), "Pair.ReapplyCachedData");
+        need(ClientFeature.Notes, HasMember(pairType, "SetNote"), "Pair.SetNote");
+    }
+
+    protected override void ReloadCore(object pair) => Reflect.Call(pair, "ReapplyCachedData", true);
+
     protected override object? FindPair(string uid) =>
         Reflect.TryCall(PairManagerOrNull, "GetPairByUID", out var pair, uid) ? pair : base.FindPair(uid);
 }
