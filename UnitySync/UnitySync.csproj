@@ -1,0 +1,12 @@
+<Project Sdk="Dalamud.NET.Sdk/15.0.0">
+  <PropertyGroup>
+    <Version>0.1.0.0</Version>
+    <Authors>phys1ks</Authors>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <!-- Local dev Dalamud (API 15). Override with -p:DalamudLibPath=... or the DALAMUD_HOME env var. -->
+    <DalamudLibPath Condition="'$(DALAMUD_HOME)' == '' And Exists('$(AppData)\XIVLauncher\addon\Hooks\dev\')">$(AppData)\XIVLauncher\addon\Hooks\dev\</DalamudLibPath>
+  </PropertyGroup>
+  <!-- phys1ksUI: the shared look (source, fonts, license), from the sibling repo. -->
+  <Import Project="..\..\phys1ksUI\phys1ksUI.props" />
+</Project>

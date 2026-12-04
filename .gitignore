@@ -1,0 +1,8 @@
+bin/
+obj/
+.vs/
+.idea/
+*.user
+*.suo
+# Reference clones of the sync clients (research only, never built or shipped)
+_ref/

@@ -1,0 +1,66 @@
+using System.Collections.Generic;
+using System.Linq;
+using Dalamud.Configuration;
+using phys1ksUI;
+using UnitySync.Clients;
+
+namespace UnitySync;
+
+public sealed class Configuration : IPluginConfiguration
+{
+    /// <summary>2 = the recommended order became Lightless, PlayerSync, Snowcloak.</summary>
+    public int Version { get; set; } = 2;
+
+    // ---------------------------------------------------------------- appearance (phys1ksUI)
+
+    public AccentColor Accent { get; set; } = AccentColor.Orange;
+
+    public float TextScale { get; set; } = 1f;
+
+    public bool Colorblind { get; set; }
+
+    // ---------------------------------------------------------------- sync
+
+    /// <summary>
+    /// Which client loads a person seen on several (first wins). Fixed, not a setting: every UnitySync user on the same
+    /// order means two of them always pick the same client for each other. Internal, so it isn't saved (an older
+    /// config's "Priority" is ignored).
+    /// </summary>
+    internal IReadOnlyList<SyncClientKind> Priority => SyncClients.DefaultPriority;
+
+    /// <summary>Pick one client per person automatically: pause the duplicates, fail over when the active one drops.</summary>
+    public bool AutoManage { get; set; } = true;
+
+    /// <summary>Print what the first check after loading did (and show the details).</summary>
+    public bool StartupReport { get; set; } = true;
+
+    /// <summary>The performance limits kept the same on every client (when enabled).</summary>
+    public SharedPerformance Performance { get; set; } = new();
+
+    /// <summary>
+    /// Pairs UnitySync paused itself ("L:UID"). Only these are ever unpaused automatically: a pause you made by hand,
+    /// in UnitySync or in the client, stays.
+    /// </summary>
+    public HashSet<string> ManagedPauses { get; set; } = [];
+
+    /// <summary>People (character keys) you took over by hand: UnitySync leaves their pauses alone.</summary>
+    public HashSet<string> Unmanaged { get; set; } = [];
+
+    /// <summary>
+    /// "P:UID" / "L:UID" / "S:UID" → character key (SHA256 of the content id). Clients forget who an offline pair is;
+    /// this lets UnitySync keep someone's PlayerSync, Lightless and Snowcloak pairs together while they're offline.
+    /// </summary>
+    public Dictionary<string, string> CharacterLinks { get; set; } = new();
+
+    /// <summary>Upgrades an older config. True when something changed.</summary>
+    internal bool Normalize()
+    {
+        if (Version >= 2)
+            return false;
+        Version = 2; // version 1 saved a client order; the order is fixed now
+        return true;
+    }
+
+    /// <summary>The "L:UID" key used by <see cref="ManagedPauses"/> and <see cref="CharacterLinks"/>.</summary>
+    internal static string PairKey(SyncClientKind kind, string uid) => $"{kind.Letter()}:{uid}";
+}

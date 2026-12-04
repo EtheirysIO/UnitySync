@@ -1,0 +1,14 @@
+{
+  "Author": "phys1ks",
+  "Name": "UnitySync",
+  "Punchline": "One place for PlayerSync, Lightless and Snowcloak.",
+  "Description": "Run PlayerSync, Lightless and Snowcloak side by side without loading anyone twice.\n\nUnitySync shows every pair and syncshell from all three clients in one list, marked P, L or S, and makes sure each person is only loaded by one client.",
+  "Tags": [
+    "sync",
+    "mare",
+    "playersync",
+    "lightless",
+    "snowcloak"
+  ],
+  "RepoUrl": ""
+}
