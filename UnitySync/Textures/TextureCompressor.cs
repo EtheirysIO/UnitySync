@@ -28,15 +28,20 @@ internal sealed record OwnTexture(string Path, string Relative, TexFile.TextureF
     /// Likely holds exact values rather than colors (Dawntrail's dye ID maps, small lookup tables): lossy BC7 could
     /// break it, so it starts unticked.
     /// </summary>
-    public bool Risky
+    public bool Risky => IdMap || Small;
+
+    /// <summary>A Dawntrail dye ID map: exact values per pixel, which lossy compression would change.</summary>
+    public bool IdMap
     {
         get
         {
             var name = System.IO.Path.GetFileNameWithoutExtension(Path);
-            return name.EndsWith("_id", StringComparison.OrdinalIgnoreCase) || name.Contains("_id_", StringComparison.OrdinalIgnoreCase) ||
-                   Width < 256 || Height < 256;
+            return name.EndsWith("_id", StringComparison.OrdinalIgnoreCase) || name.Contains("_id_", StringComparison.OrdinalIgnoreCase);
         }
     }
+
+    /// <summary>Under 1024x1024: little to gain, and small textures are often lookup tables.</summary>
+    public bool Small => (long)Width * Height < 1024L * 1024L;
 
     /// <summary>The mod's folder name (first part of the path inside Penumbra's mod folder).</summary>
     public string Mod => Relative.Split(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)[0];
@@ -67,6 +72,7 @@ internal sealed class TextureCompressor : IDisposable
         Plugin.PluginInterface.GetIpcSubscriber<int, int, object>("Penumbra.RedrawObject.V5");
 
     private readonly CancellationTokenSource cts = new();
+    private CancellationTokenSource? runCts;
     private int done;
 
     public CompressState State { get; private set; }
@@ -94,45 +100,58 @@ internal sealed class TextureCompressor : IDisposable
 
     // ---------------------------------------------------------------- scan
 
-    /// <summary>Looks at what your character wears right now. Framework thread (Penumbra's IPC).</summary>
-    public void Scan()
+    /// <summary>The last scan looked at every installed mod (not only what you wear).</summary>
+    public bool ScannedEverything { get; private set; }
+
+    /// <summary>
+    /// Looks at what your character wears right now, or with <paramref name="everything"/> at every .tex in every
+    /// installed mod. Framework thread (Penumbra's IPC); the files are read in the background.
+    /// </summary>
+    public void Scan(bool everything = false)
     {
         if (Busy)
             return;
         string mods;
-        Dictionary<string, HashSet<string>>? paths;
+        Dictionary<string, HashSet<string>>? paths = null;
         try
         {
             mods = modDirectory.InvokeFunc();
-            paths = resourcePaths.InvokeFunc([0])?.FirstOrDefault();
+            if (!everything)
+                paths = resourcePaths.InvokeFunc([0])?.FirstOrDefault();
         }
         catch (Exception ex)
         {
             Fail("Penumbra isn't available: " + ex.Message);
             return;
         }
-        if (string.IsNullOrEmpty(mods) || paths == null)
+        if (string.IsNullOrEmpty(mods) || !Directory.Exists(mods) || (!everything && paths == null))
         {
-            Fail("Penumbra didn't return your character's files. Are you logged in, with Penumbra on?");
+            Fail(everything ? "Penumbra's mod folder couldn't be found." : "Penumbra didn't return your character's files. Are you logged in, with Penumbra on?");
             return;
         }
 
         var root = Path.GetFullPath(mods).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
-        var files = paths.Keys
-            .Where(p => p.EndsWith(".tex", StringComparison.OrdinalIgnoreCase) && Path.IsPathFullyQualified(p))
-            .Select(Path.GetFullPath)
-            .Where(p => p.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
         State = CompressState.Scanning;
+        ScannedEverything = everything;
         Error = null;
         Skipped.Clear();
+        done = 0;
+        Total = 0;
         Run(() =>
         {
+            var files = everything
+                ? EnumerateTextures(root)
+                : paths!.Keys
+                        .Where(p => p.EndsWith(".tex", StringComparison.OrdinalIgnoreCase) && Path.IsPathFullyQualified(p))
+                        .Select(Path.GetFullPath)
+                        .Where(p => p.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+            Total = files.Count;
             var found = new List<OwnTexture>();
             foreach (var file in files)
             {
+                Interlocked.Increment(ref done);
                 if (ReadHeader(file) is not var (format, width, height) || Saving(format) is not { } fraction)
                     continue;
                 var size = new FileInfo(file).Length;
@@ -144,6 +163,52 @@ internal sealed class TextureCompressor : IDisposable
             State = CompressState.Scanned;
         });
     }
+
+    /// <summary>Every .tex below the mod folder, skipping dot folders (Penumbra's and tools' own data).</summary>
+    private static List<string> EnumerateTextures(string root)
+    {
+        var result = new List<string>();
+        var pending = new Stack<string>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            var dir = pending.Pop();
+            try
+            {
+                foreach (var sub in Directory.EnumerateDirectories(dir))
+                {
+                    if (!Path.GetFileName(sub).StartsWith('.'))
+                        pending.Push(sub);
+                }
+                result.AddRange(Directory.EnumerateFiles(dir, "*.tex"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                // unreadable folder: skip it
+            }
+        }
+        return result;
+    }
+
+    /// <summary>Bytes the backup of the ticked textures needs, and what's free where backups go.</summary>
+    public (long Needed, long Free) BackupSpace()
+    {
+        long free;
+        try
+        {
+            free = new DriveInfo(Path.GetPathRoot(Plugin.PluginInterface.ConfigDirectory.FullName)!).AvailableFreeSpace;
+        }
+        catch
+        {
+            free = -1;
+        }
+        return (Selected.Sum(t => t.Size), free);
+    }
+
+    /// <summary>Stops a running conversion after the current texture (what's done stays done and backed up).</summary>
+    public void Cancel() => runCts?.Cancel();
+
+    public bool Cancelled { get; private set; }
 
     /// <summary>Format and size from the .tex header (Lumina's TexHeader layout), or null when it isn't one.</summary>
     private static (TexFile.TextureFormat, int, int)? ReadHeader(string path)
@@ -198,6 +263,10 @@ internal sealed class TextureCompressor : IDisposable
         State = CompressState.Converting;
         done = 0;
         Total = targets.Count;
+        Cancelled = false;
+        runCts?.Dispose();
+        runCts = CancellationTokenSource.CreateLinkedTokenSource(cts.Token);
+        var token = runCts.Token;
         Run(() =>
         {
             var folder = Path.Combine(BackupRoot, DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss"));
@@ -206,7 +275,11 @@ internal sealed class TextureCompressor : IDisposable
             long saving = 0;
             foreach (var texture in targets)
             {
-                cts.Token.ThrowIfCancellationRequested();
+                if (token.IsCancellationRequested)
+                {
+                    Cancelled = !cts.IsCancellationRequested;
+                    break;
+                }
                 Interlocked.Increment(ref done);
                 var backup = Path.Combine(folder, texture.Relative);
                 try
@@ -384,6 +457,7 @@ internal sealed class TextureCompressor : IDisposable
     public void Dispose()
     {
         cts.Cancel();
+        runCts?.Dispose();
         cts.Dispose();
     }
 }
