@@ -30,8 +30,7 @@ internal sealed partial class MainWindow
         {
             case DedupeState.Scanning or DedupeState.Linking:
             {
-                var label = dedupe.State == DedupeState.Linking ? "Linking" : dedupe.Total > 0 ? "Comparing files" : "Listing files";
-                ProgressRow(label, dedupe.Done, dedupe.Total);
+                ProgressRow(dedupe.Stage, dedupe.Done, dedupe.Total);
                 return;
             }
             case DedupeState.Scanned:
@@ -50,11 +49,12 @@ internal sealed partial class MainWindow
         }
 
         if (W.SecondaryButton(dedupe.State == DedupeState.Idle ? "Scan for duplicates##dedupescan" : "Scan again##dedupescan", enabled: blocked == null))
-            dedupe.Scan(folders);
+            dedupe.Scan(folders, DedupeThreads());
         if (blocked != null)
             W.TextWrapped(blocked, Theme.Faint);
         else if (dedupe.State == DedupeState.Idle)
-            W.TextWrapped("Reads every file the clients have in common (a minute or two). Nothing changes until you choose to.", Theme.Faint);
+            W.TextWrapped("The first scan reads the files the clients may have in common (a minute or two); later scans only " +
+                          "read new files. Nothing changes until you choose to.", Theme.Faint);
     }
 
     private void DrawScanResult(CacheDedupe dedupe, string? blocked)
@@ -74,6 +74,10 @@ internal sealed partial class MainWindow
             if (dedupe.AlreadySharedBytes > 0)
                 W.TextWrapped($"{Format.Bytes(dedupe.AlreadySharedBytes)} already shared from before.", Theme.Faint);
         }
+        W.TextWrapped($"Checked {dedupe.ListedFiles:N0} files in {dedupe.ScanTime.TotalSeconds:0.#} s: " +
+                      (dedupe.OpenedFiles == 0 ? "nothing new to read."
+                                               : $"read {dedupe.OpenedFiles:N0} new or changed ({Format.Bytes(dedupe.ReadBytes)}), the rest remembered."),
+                      Theme.Faint);
         if (dedupe.OtherDriveBytes > 0)
             W.TextWrapped($"{Format.Bytes(dedupe.OtherDriveBytes)} more are duplicates on different drives, which can't share a file. " +
                           "Putting the cache folders on one drive would let them.", Theme.Warning);
@@ -85,9 +89,16 @@ internal sealed partial class MainWindow
             ImGui.SameLine();
         }
         if (W.SecondaryButton("Scan again##dedupescan2", enabled: blocked == null))
-            dedupe.Scan(DedupeFolders());
+            dedupe.Scan(DedupeFolders(), DedupeThreads());
         if (dedupe.DuplicateFiles > 0)
             W.TextWrapped("Files open in the game right now are skipped. Each client still counts its own copy in its cache size.", Theme.Faint);
+    }
+
+    /// <summary>Files read at once: a few when every cache is on an SSD, one at a time otherwise (hard drives slow down).</summary>
+    private int DedupeThreads()
+    {
+        var caches = hub.Cache.Caches.Where(c => c is { Folder: not null, Exists: true }).ToList();
+        return caches.Count > 0 && caches.All(c => c.Drive == DriveKind.Ssd) ? System.Math.Clamp(System.Environment.ProcessorCount / 4, 2, 4) : 1;
     }
 
     /// <summary>The clients' cache folders that exist, best client first.</summary>

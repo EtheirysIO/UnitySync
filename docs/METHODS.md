@@ -143,14 +143,32 @@ folder (each client's cleanup would delete the others' files); a cache folder th
 mod folder (IPC `Penumbra.GetModDirectory`). Warnings: not set, missing, network or removable drive, or a hard drive
 (detected by the volume's seek penalty, `IOCTL_STORAGE_QUERY_PROPERTY` / `StorageDeviceSeekPenaltyProperty`).
 
-## Duplicate files across caches (`Health/CacheDedupe.cs`)
+## Duplicate files across caches (`Health/CacheDedupe.cs`, `Health/HashCache.cs`)
 
 On request only. Scans the three cache folders (never Penumbra's), skipping dot folders, `downloads`, `*.tmp` and files
-written in the last 2 minutes. Files are grouped by size, then hashed with SHA-256; names don't matter (each client names
-files by its own hash). The copy in the first client in the order is kept; the others on the same drive are replaced by
-NTFS hard links to it: link to a temporary name, compare the bytes, then move it over the copy. Files that are open or
-changed are skipped. This is safe because every client writes cache files as "temp file, then move", never in place,
-and a client deleting its copy only removes its own name.
+written in the last 2 minutes. The copy in the first client in the order is kept; other clients' copies on the same
+drive are replaced by NTFS hard links to it. This is safe because every client writes cache files as "temp file, then
+move", never in place, and a client deleting its copy only removes its own name.
+
+The scan reads as little as it can:
+
+1. Name, size and write time come from the directory listing alone.
+2. Only sizes that two or more clients have can be duplicates; nothing else is touched.
+3. What a scan learns is remembered per path (`dedupe-hashes.bin` in the plugin config folder): the file behind the
+   name (volume and NTFS file index), and its hashes. While the listed size and write time are unchanged the file isn't
+   opened again. A rescan with nothing new only lists the folders.
+4. Hard links are one file: hashed once, and a size whose files are all one file needs nothing.
+5. Files over 64 KiB are sampled first (SHA-256 of the first and last 32 KiB). Only files whose sample matches a file
+   another client has are read whole (SHA-256).
+6. On SSDs a few files are read at once; on a hard drive one at a time, in path order.
+
+The file names aren't used: PlayerSync names files by SHA-1 and Lightless and Snowcloak by BLAKE3, but Lightless
+rewrites some files (texture compression) without renaming them, so a name doesn't prove the content.
+
+Linking checks, right before each link, that the kept file and the copy are still the files the scan saw (same file
+index, size and write time: a client replacing a file gives the name a new file, a write in place a new write time),
+links to a temporary name, then moves it over the copy in one step. Anything changed or open is skipped. Linked copies
+are remembered as the kept file, so the next scan doesn't read them.
 
 ## Compressing your own textures (`Textures/TextureCompressor.cs`)
 

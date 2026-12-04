@@ -16,14 +16,30 @@ internal readonly record struct FileId(uint Volume, ulong Index)
         try
         {
             using var stream = SharedFiles.OpenRead(path);
-            if (!NativeFiles.GetFileInformationByHandle(stream.SafeFileHandle, out var info))
-                return null;
-            return new FileId(info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow);
+            return Of(stream);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             return null;
         }
+    }
+
+    /// <summary>The identity of an open file.</summary>
+    public static FileId? Of(FileStream stream) => Of(stream, out _, out _);
+
+    /// <summary>
+    /// The identity, size and last write time of an open file, from the file itself (a folder listing can show a stale
+    /// size or time for one of a file's hard links).
+    /// </summary>
+    public static FileId? Of(FileStream stream, out long size, out DateTime writeUtc)
+    {
+        size = 0;
+        writeUtc = default;
+        if (!NativeFiles.GetFileInformationByHandle(stream.SafeFileHandle, out var info))
+            return null;
+        size = ((long)info.FileSizeHigh << 32) | info.FileSizeLow;
+        writeUtc = DateTime.FromFileTimeUtc(info.LastWriteTime);
+        return new FileId(info.VolumeSerialNumber, ((ulong)info.FileIndexHigh << 32) | info.FileIndexLow);
     }
 }
 
