@@ -60,6 +60,7 @@ internal sealed partial class MainWindow
             }
             W.Spacer();
         }
+        DrawDedupeCard();
     }
 
     private static void DrawClientCounts(ClientSnapshot s)

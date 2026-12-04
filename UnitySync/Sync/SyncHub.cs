@@ -52,6 +52,9 @@ internal sealed partial class SyncHub : IDisposable
     /// <summary>The clients' cache folder checks.</summary>
     public Health.CacheHealth Cache { get; } = new();
 
+    /// <summary>Finding and linking files stored by more than one client.</summary>
+    public Health.CacheDedupe Dedupe { get; } = new();
+
     /// <summary>Everyone, merged across clients. Replaced as a whole on each refresh.</summary>
     public IReadOnlyList<Person> People { get; private set; } = [];
 
@@ -66,6 +69,7 @@ internal sealed partial class SyncHub : IDisposable
     public void Dispose()
     {
         Plugin.Framework.Update -= OnUpdate;
+        Dedupe.Dispose();
         if (configDirty)
             Plugin.SaveConfig();
     }
