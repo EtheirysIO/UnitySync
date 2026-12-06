@@ -1,5 +1,5 @@
 <#
-  Checks every new PlayerSync, Lightless and Snowcloak release (stable and testing) against what UnitySync needs from
+  Checks every new PlayerSync, Lightless, Snowcloak and Sphene release (stable and testing) against what UnitySync needs from
   it. Reads each client's Dalamud repo feed, and for each version not in .github/client-versions.json, downloads the
   zip, runs tools/ClientCheck on it and writes a markdown report. Nothing from a client is ever run: ClientCheck reads
   its DLLs as metadata only.
@@ -23,6 +23,7 @@ $clients = @(
     @{ Kind = 'PlayerSync'; Name = 'MareSempiterne'; Feed = 'https://playersync.io/download/plugin/repo.json' }
     @{ Kind = 'Lightless'; Name = 'LightlessSync'; Feed = 'https://repo.lightless-sync.org/' }
     @{ Kind = 'Snowcloak'; Name = 'Snowcloak'; Feed = 'https://git.snowcloak-sync.com/Eauldane/ElfShelf/raw/branch/main/repo.json' }
+    @{ Kind = 'Sphene'; Name = 'Sphene'; Feed = 'https://raw.githubusercontent.com/SpheneDev/repo/main/plogonmaster.json' }
 )
 
 $checked = @{}
@@ -37,6 +38,8 @@ foreach ($c in $clients) {
     try {
         # Assigned first: Invoke-RestMethod passes a JSON array down the pipeline as one item.
         $feed = Invoke-RestMethod -Uri $c.Feed -TimeoutSec 60
+        # A feed saved with a byte-order mark (Sphene's) comes back as text, not parsed.
+        if ($feed -is [string]) { $feed = $feed.TrimStart([char]0xFEFF) | ConvertFrom-Json }
         $entry = @($feed) | Where-Object { $_.InternalName -eq $c.Name } | Select-Object -First 1
     }
     catch {

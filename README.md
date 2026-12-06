@@ -2,10 +2,10 @@
 
 <img src="UnitySync/images/icon-256.png" alt="UnitySync" width="128" align="right" />
 
-A Dalamud plugin for Final Fantasy XIV that manages **PlayerSync**, **Lightless** and **Snowcloak** together.
+A Dalamud plugin for Final Fantasy XIV that manages **PlayerSync**, **Lightless**, **Snowcloak** and **Sphene** together.
 
 **UnitySync is not another sync client.** It doesn't connect to a sync server, doesn't upload or download anything,
-and doesn't replace any of the three. You keep running the clients you already use; UnitySync sits on top of them and
+and doesn't replace any of them. You keep running the clients you already use; UnitySync sits on top of them and
 makes them work together instead of against each other.
 
 ## Why
@@ -17,16 +17,16 @@ folder).
 
 ## What it does
 
-- **One list.** Everyone you're paired with on any client, merged per person (P, L, S badges), with filters for
+- **One list.** Everyone you're paired with on any client, merged per person (P, L, S, Sp badges), with filters for
   online, nearby, on several clients, paused, and per client. Your own UID and server population on each client at
   the top. Character names are remembered, so offline people still have a name.
 - **One client per person.** If someone syncs on more than one client, the extras are paused. If the active one drops,
-  stops loading them, or they pause it, another takes over. The order is fixed: Lightless, PlayerSync, Snowcloak, so
+  stops loading them, or they pause it, another takes over. The order is fixed: Sphene, Lightless, PlayerSync, Snowcloak, so
   two UnitySync users always agree. You can pin a person to a client, or take them over by hand.
 - **Paused people.** See who is paused where and why (by you, by UnitySync, by a client's performance limits, or by
   them), and unpause in one click.
 - **Shared settings.** The same auto-pause limits (VRAM, triangles, height), warnings, "always allow" list, notes,
-  lighter textures for others, and cache compression on all three clients.
+  lighter textures for others, and cache compression on every client (where the client has the option).
 - **Cache checks.** Warns when clients share a cache folder, when a cache sits in Penumbra's mod folder, or on a hard
   drive. Can replace duplicate files across the caches with hard links.
 - **Your textures.** Finds uncompressed textures in your own mods (what you wear, or everything) and compresses them
@@ -42,7 +42,7 @@ did; `/unitysync sounds` who played custom sounds near you.
 ## Install
 
 Add `https://repo.etheirys.io/repo.json` to Dalamud's custom plugin repositories (Settings → Experimental), then
-install **UnitySync: NASC** from the plugin installer. You need at least one of PlayerSync, Lightless or Snowcloak.
+install **UnitySync: NASC** from the plugin installer. You need at least one of PlayerSync, Lightless, Snowcloak or Sphene.
 
 ## Things to know
 
@@ -52,7 +52,7 @@ install **UnitySync: NASC** from the plugin installer. You need at least one of 
   and .NET reflection into the running plugins otherwise. It never changes their files. If a client update renames
   something, only the affected feature turns off (the Clients page says which) until UnitySync is updated.
 - **Texture compression changes your mod files.** Originals are backed up and can be restored from the window.
-- Not affiliated with PlayerSync, Lightless, Snowcloak or Square Enix.
+- Not affiliated with PlayerSync, Lightless, Snowcloak, Sphene or Square Enix.
 
 ## For sync client developers
 

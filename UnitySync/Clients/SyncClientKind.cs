@@ -10,18 +10,21 @@ public enum SyncClientKind
     PlayerSync,
     Lightless,
     Snowcloak,
+    Sphene,
 }
 
 internal static class SyncClients
 {
-    public static readonly SyncClientKind[] All = [SyncClientKind.PlayerSync, SyncClientKind.Lightless, SyncClientKind.Snowcloak];
+    public static readonly SyncClientKind[] All =
+        [SyncClientKind.PlayerSync, SyncClientKind.Lightless, SyncClientKind.Snowcloak, SyncClientKind.Sphene];
 
     /// <summary>
-    /// The recommended order: Lightless (biggest population, best compression), then PlayerSync, then Snowcloak.
+    /// The recommended order: Sphene first (it does the most on its own: it redraws people it thinks are wrong, so it
+    /// shouldn't be the one paused), then Lightless (biggest population, best compression), PlayerSync, Snowcloak.
     /// Every UnitySync user on the same order never fights over a person.
     /// </summary>
     public static readonly IReadOnlyList<SyncClientKind> DefaultPriority =
-        [SyncClientKind.Lightless, SyncClientKind.PlayerSync, SyncClientKind.Snowcloak];
+        [SyncClientKind.Sphene, SyncClientKind.Lightless, SyncClientKind.PlayerSync, SyncClientKind.Snowcloak];
 
     /// <summary>"Lightless, PlayerSync": the clients' names, joined.</summary>
     public static string Names(IEnumerable<SyncClientKind> kinds, string separator = ", ") =>
@@ -33,6 +36,7 @@ internal static class SyncClients
         SyncClientKind.PlayerSync => "P",
         SyncClientKind.Lightless => "L",
         SyncClientKind.Snowcloak => "S",
+        SyncClientKind.Sphene => "Sp",
         _ => "?",
     };
 
@@ -41,6 +45,7 @@ internal static class SyncClients
         SyncClientKind.PlayerSync => "PlayerSync",
         SyncClientKind.Lightless => "Lightless",
         SyncClientKind.Snowcloak => "Snowcloak",
+        SyncClientKind.Sphene => "Sphene",
         _ => kind.ToString(),
     };
 
@@ -50,6 +55,7 @@ internal static class SyncClients
         SyncClientKind.PlayerSync => "MareSempiterne",
         SyncClientKind.Lightless => "LightlessSync",
         SyncClientKind.Snowcloak => "Snowcloak",
+        SyncClientKind.Sphene => "Sphene",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
@@ -59,6 +65,7 @@ internal static class SyncClients
         SyncClientKind.PlayerSync => "PlayerSync",
         SyncClientKind.Lightless => "LightlessSync",
         SyncClientKind.Snowcloak => "Snowcloak",
+        SyncClientKind.Sphene => "Sphene",
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 }

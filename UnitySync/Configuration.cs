@@ -58,8 +58,8 @@ public sealed class Configuration : IPluginConfiguration
     public HashSet<string> Unmanaged { get; set; } = [];
 
     /// <summary>
-    /// "P:UID" / "L:UID" / "S:UID" → character key (SHA256 of the content id). Clients forget who an offline pair is;
-    /// this lets UnitySync keep someone's PlayerSync, Lightless and Snowcloak pairs together while they're offline.
+    /// "P:UID" / "L:UID" / "S:UID" / "Sp:UID" → character key (SHA256 of the content id). Clients forget who an offline pair is;
+    /// this lets UnitySync keep someone's pairs on every client together while they're offline.
     /// </summary>
     public Dictionary<string, string> CharacterLinks { get; set; } = new();
 

@@ -10,7 +10,7 @@ using UnitySync.Interop;
 namespace UnitySync.Clients;
 
 /// <summary>
-/// One sync client, reached by reflection into its running instance. All three are Mare descendants with the same
+/// One sync client, reached by reflection into its running instance. All of them are Mare descendants with the same
 /// shape (an IHost holding ApiController and PairManager singletons, pairs with UserData and permission flags), so
 /// this base does the work and the subclasses only say where each one differs.
 ///
@@ -274,7 +274,7 @@ internal abstract partial class SyncClient
 
     // ---------------------------------------------------------------- performance settings
 
-    /// <summary>The client's PlayerPerformanceConfigService (a singleton in all three) while attached.</summary>
+    /// <summary>The client's PlayerPerformanceConfigService (a singleton in all of them) while attached.</summary>
     protected object? PerformanceService => perfService ??= services != null ? Resolve("PlayerPerformanceConfigService") : null;
 
     /// <summary>

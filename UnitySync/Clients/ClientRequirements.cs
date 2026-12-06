@@ -48,6 +48,11 @@ internal static class ClientRequirements
                 Add(null, "PairManager", "DirectPairs", "GroupPairs", "Groups");
                 Add(null, "Pair", "HashedCID", "Address");
                 break;
+            case SyncClientKind.Sphene:
+                Add(null, "Plugin", "_host");
+                Add(null, "PairManager", "DirectPairs", "GroupPairs", "Groups");
+                Add(null, "Pair", "Ident", "GetPlayerCharacterAddress", "IsDirectlyPaired");
+                break;
             default:
                 Add(null, "Plugin", "_host");
                 Add(null, "PairManager", "DirectPairs", "GroupPairs", "Groups");
@@ -80,6 +85,12 @@ internal static class ClientRequirements
                 Add(ClientFeature.Reload, "Pair", "ApplyLastReceivedData");
                 Add(ClientFeature.Notes, "ServerConfigurationManager", "SetNoteForUid");
                 AddVia(list, ClientFeature.AlwaysAllow, "PlayerPerformanceConfigService", "UIDsToIgnore", "HeightAutoPauseIgnoredUIDs");
+                break;
+            case SyncClientKind.Sphene:
+                // No PerfDetection: Sphene doesn't record whom it auto-paused.
+                Add(ClientFeature.Reload, "Pair", "ApplyLastReceivedData");
+                Add(ClientFeature.Notes, "Pair", "SetNote");
+                AddVia(list, ClientFeature.AlwaysAllow, "PlayerPerformanceConfigService", "UIDsToIgnore");
                 break;
             default:
                 Add(ClientFeature.PerfDetection, "Pair", "IsAutoPaused");

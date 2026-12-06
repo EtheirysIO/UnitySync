@@ -28,7 +28,7 @@ internal sealed partial class MainWindow
             }
         }
         W.TextWrapped(shared.Enabled
-                          ? "UnitySync keeps these in Lightless, PlayerSync and Snowcloak. Change them here: a change made in a client's own settings is put back."
+                          ? "UnitySync keeps these in every client (Sphene, Lightless, PlayerSync, Snowcloak). Change them here: a change made in a client's own settings is put back."
                           : "Each client auto-pauses heavy characters by its own limits, so the same person can be paused on one and loaded on another. " +
                             "Turning this on starts from Lightless's limits.",
                       Theme.Faint);
@@ -44,17 +44,17 @@ internal sealed partial class MainWindow
                                  shared.AutoPause);
             changed |= ToggleRow("Also pause pairs with preferred permissions##perfpref", shared.PausePreferred, v => shared.PausePreferred = v,
                                  shared.AutoPause,
-                                 "PlayerSync and Lightless normally spare pairs you gave preferred permissions. Snowcloak has its own \"ignore direct pairs\" instead, left as it is.");
+                                 "PlayerSync, Lightless and Sphene normally spare pairs you gave preferred permissions. Snowcloak has its own \"ignore direct pairs\" instead, left as it is.");
             W.Spacer();
             changed |= ToggleRow("Warn about heavy characters##perfwarn", shared.Warn, v => shared.Warn = v,
-                                 tooltip: "PlayerSync and Lightless only: Snowcloak doesn't warn.");
+                                 tooltip: "PlayerSync, Lightless and Sphene only: Snowcloak doesn't warn.");
             changed |= NumberRow("Warn above VRAM", "##perfwvram", shared.WarnVramMiB, 0, 16384, 50, "MiB", v => shared.WarnVramMiB = v,
                                  shared.Warn);
             changed |= NumberRow("Warn above triangles", "##perfwtris", shared.WarnTrisThousands, 0, 10000, 25, "k",
                                  v => shared.WarnTrisThousands = v, shared.Warn);
             W.Spacer();
             changed |= ToggleRow("Limit height##perfheight", shared.HeightPause, v => shared.HeightPause = v,
-                                 tooltip: "PlayerSync and Lightless pause characters taller than this. Snowcloak removes their height change instead.");
+                                 tooltip: "PlayerSync and Lightless pause characters taller than this. Snowcloak removes their height change instead. Sphene has no height limit.");
             changed |= ToggleRow("By a fixed height in cm##perfheightcm", shared.HeightFixed, v => shared.HeightFixed = v, shared.HeightPause,
                                  "Off: a percentage of the tallest normal height for their race. On: one height for everyone.");
             if (shared.HeightFixed)
@@ -66,7 +66,7 @@ internal sealed partial class MainWindow
             W.Spacer();
             changed |= ToggleRow("Lighter textures for other people##perfreduce", shared.ReduceTextures, v => shared.ReduceTextures = v,
                                  tooltip: "PlayerSync: use the server's compressed versions.\nLightless: downscale big textures to 2048 and compress uncompressed ones.\n" +
-                                          "Snowcloak: shrink downloaded textures.\nLess VRAM and faster loading in crowds; textures are a little less sharp.");
+                                          "Snowcloak: shrink downloaded textures.\nSphene: no such option.\nLess VRAM and faster loading in crowds; textures are a little less sharp.");
             changed |= ToggleRow("Compress the cache on disk##perfcompact", shared.CompactCache, v => shared.CompactCache = v,
                                  tooltip: "Each client's file compactor: Windows stores the cache files compressed. Saves disk space for a little CPU. " +
                                           "Applies to files downloaded from now on. Not for Linux/Wine.");

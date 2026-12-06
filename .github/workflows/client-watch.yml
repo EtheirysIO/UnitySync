@@ -1,6 +1,6 @@
 name: Client watch
 
-# Once a day: checks every new PlayerSync, Lightless and Snowcloak release (stable and testing) against what UnitySync
+# Once a day: checks every new PlayerSync, Lightless, Snowcloak and Sphene release (stable and testing) against what UnitySync
 # needs from it (UnitySync/Clients/ClientRequirements.cs, the same list the plugin checks in game). Opens an issue per
 # new version: which features it breaks (left open), or "all good" (closed right away, kept as a record). Checked
 # versions are recorded in .github/client-versions.json, which the plugin also embeds to know what was verified.

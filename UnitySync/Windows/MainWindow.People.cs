@@ -12,7 +12,7 @@ using UnitySync.Sync;
 namespace UnitySync.Windows;
 
 /// <summary>
-/// People: everyone from all three clients, one slim row each: a dot, the client badges (click one to pause or unpause
+/// People: everyone from every client, one slim row each: a dot, the client badges (click one to pause or unpause
 /// there), the name, and a menu. A solid badge is the client loading them right now.
 /// </summary>
 internal sealed partial class MainWindow
@@ -53,7 +53,7 @@ internal sealed partial class MainWindow
         RebuildShownPeople();
         if (shownPeople.Count == 0)
         {
-            W.TextWrapped(hub.People.Count == 0 ? "No pairs yet. Connect Lightless, PlayerSync or Snowcloak and they'll show up here." : "Nobody matches.", Theme.Faint);
+            W.TextWrapped(hub.People.Count == 0 ? "No pairs yet. Connect Sphene, Lightless, PlayerSync or Snowcloak and they'll show up here." : "Nobody matches.", Theme.Faint);
             return;
         }
 

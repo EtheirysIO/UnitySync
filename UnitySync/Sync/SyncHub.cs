@@ -9,7 +9,7 @@ using UnitySync.Clients;
 namespace UnitySync.Sync;
 
 /// <summary>
-/// Owns the three clients, refreshes them on the framework thread, merges their pairs into people, runs the
+/// Owns the clients, refreshes them on the framework thread, merges their pairs into people, runs the
 /// <see cref="Autopilot"/>, and carries out the actions the UI asks for.
 /// </summary>
 internal sealed partial class SyncHub : IDisposable
@@ -32,7 +32,7 @@ internal sealed partial class SyncHub : IDisposable
     public SyncHub(Configuration config)
     {
         this.config = config;
-        Clients = [new PlayerSyncClient(), new LightlessClient(), new SnowcloakClient()];
+        Clients = [new PlayerSyncClient(), new LightlessClient(), new SnowcloakClient(), new SpheneClient()];
         Autopilot = new Autopilot(this, config, Activity);
         Performance = new PerformanceSync(this, config, Activity);
         Mute = new Audio.SoundMute(config, this);

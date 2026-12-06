@@ -9,7 +9,7 @@ using UnitySync.Clients;
 namespace UnitySync.Tools;
 
 /// <summary>
-/// ClientCheck &lt;PlayerSync|Lightless|Snowcloak&gt; &lt;plugin folder&gt; [Dalamud folder]
+/// ClientCheck &lt;PlayerSync|Lightless|Snowcloak|Sphene&gt; &lt;plugin folder&gt; [Dalamud folder]
 /// Prints a markdown report. Exit code: 0 everything needed is there, 1 something a feature needs is missing,
 /// 2 the client couldn't be inspected.
 /// </summary>
@@ -19,7 +19,7 @@ internal static class Program
     {
         if (args.Length < 2 || !Enum.TryParse<SyncClientKind>(args[0], true, out var kind) || !Directory.Exists(args[1]))
         {
-            Console.Error.WriteLine("Usage: ClientCheck <PlayerSync|Lightless|Snowcloak> <plugin folder> [Dalamud folder]");
+            Console.Error.WriteLine("Usage: ClientCheck <PlayerSync|Lightless|Snowcloak|Sphene> <plugin folder> [Dalamud folder]");
             return 2;
         }
         var pluginDir = args[1];

@@ -4,9 +4,9 @@ using UnitySync.Clients;
 namespace UnitySync.Sync;
 
 /// <summary>
-/// One real person, merged across clients: the same character seen as a pair on PlayerSync, Lightless and/or
-/// Snowcloak. Merged by character key (SHA256 of the content id), which the clients report directly (PlayerSync,
-/// Lightless) or which UnitySync learns from the visible character (Snowcloak) and remembers.
+/// One real person, merged across clients: the same character seen as a pair on PlayerSync, Lightless, Sphene
+/// and/or Snowcloak. Merged by character key (SHA256 of the content id), which the clients report directly
+/// (PlayerSync, Lightless, Sphene) or which UnitySync learns from the visible character (Snowcloak) and remembers.
 /// </summary>
 internal sealed class Person(string key)
 {

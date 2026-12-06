@@ -11,7 +11,7 @@ namespace UnitySync.Windows;
 
 /// <summary>
 /// The main window: the phys1ksUI shell in its slim rail layout, sized like the sync clients' own windows. Pages:
-/// People and Syncshells (all three clients merged, marked L / P / S), Sounds, Activity, Clients and Settings.
+/// People and Syncshells (every client merged, marked L / P / S / Sp), Sounds, Activity, Clients and Settings.
 /// </summary>
 internal sealed partial class MainWindow : KitWindow
 {
@@ -157,6 +157,7 @@ internal sealed partial class MainWindow : KitWindow
         SyncClientKind.PlayerSync => Theme.Hex(0x64d2ff),  // cyan
         SyncClientKind.Lightless => Theme.Hex(0xbf5af2),   // purple
         SyncClientKind.Snowcloak => Theme.Hex(0xc7c7cc),   // frost
+        SyncClientKind.Sphene => Theme.Hex(0xffd60a),      // gold
         _ => Theme.Dim,
     };
 

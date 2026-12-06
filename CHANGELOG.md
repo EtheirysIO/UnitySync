@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.3.0
+
+- Sphene support, as a fourth client. It goes first in the order (Sphene, Lightless, PlayerSync, Snowcloak): Sphene
+  redraws people it thinks look wrong, so when another client also loads them they flicker in and out. Now the other
+  client's copy is paused and Sphene keeps them.
+- Sphene shares the auto-pause limits, warnings, "always allow" list, notes and cache compression. It has no height
+  limit or texture options, and doesn't record whom it auto-paused, so those show as paused by you.
+- New Sphene releases are checked automatically, like the other clients.
+
 ## 1.0.2.1
 
 - No more stutter once a second: the clients are read a little per frame instead of all at once, and settings are

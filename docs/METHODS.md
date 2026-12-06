@@ -11,12 +11,12 @@ this, please reach out: a supported call is always better than reflection.
 
 Supported clients, as installed from their own repositories:
 
-| | PlayerSync | Lightless | Snowcloak |
-|---|---|---|---|
-| Dalamud InternalName | `MareSempiterne` | `LightlessSync` | `Snowcloak` |
-| Entry class | `MareSynchronos.Plugin` | `LightlessSync.Plugin` | `Snowcloak.Plugin` |
-| Path to its `IHost` | `Plugin._host` | `Plugin._lifecycle._host` | `Plugin._host` |
-| IPC prefix | `PlayerSync` | `LightlessSync` | `Snowcloak` |
+| | PlayerSync | Lightless | Snowcloak | Sphene |
+|---|---|---|---|---|
+| Dalamud InternalName | `MareSempiterne` | `LightlessSync` | `Snowcloak` | `Sphene` |
+| Entry class | `MareSynchronos.Plugin` | `LightlessSync.Plugin` | `Snowcloak.Plugin` | `Sphene.Plugin` |
+| Path to its `IHost` | `Plugin._host` | `Plugin._lifecycle._host` | `Plugin._host` | `Plugin._host` |
+| IPC prefix | `PlayerSync` | `LightlessSync` | `Snowcloak` | `Sphene` |
 
 The installed builds are the reference, not the repositories' HEAD: member names are checked against the shipped DLLs.
 
@@ -54,20 +54,21 @@ with the feature that needs it. That list is used three ways:
 
 ## What is read
 
-| Data | PlayerSync | Lightless | Snowcloak |
-|---|---|---|---|
-| Connection, your UID and name, users online | `ApiController.ServerState`, `UID`, `DisplayName`, `OnlineUsers` | same | same |
-| Pairs and syncshells | `PairManager.DirectPairs`, `GroupPairs`, `Groups` | `PairManager.GetCollectionView()` (internal) | `PairManager.DirectPairs`, `GroupPairs`, `Groups` |
-| Permissions | `Pair.UserPair.OwnPermissions` / `OtherPermissions` | same | same (+ per-syncshell `OwnGroupUserPermissions`) |
-| Character name | `Pair.PlayerName` | `Pair.PlayerName` | `Pair.GetPlayerName()` |
-| Who is being loaded | IPC `PlayerSync.GetHandledAddresses` | IPC `LightlessSync.GetHandledAddresses` | IPC `Snowcloak.GetHandledAddresses` |
+| Data | PlayerSync | Lightless | Snowcloak | Sphene |
+|---|---|---|---|---|
+| Connection, your UID and name, users online | `ApiController.ServerState`, `UID`, `DisplayName`, `OnlineUsers` | same | same | same |
+| Pairs and syncshells | `PairManager.DirectPairs`, `GroupPairs`, `Groups` | `PairManager.GetCollectionView()` (internal) | `PairManager.DirectPairs`, `GroupPairs`, `Groups` | `PairManager.DirectPairs`, `GroupPairs`, `Groups` |
+| Permissions | `Pair.UserPair.OwnPermissions` / `OtherPermissions` | same | same (+ per-syncshell `OwnGroupUserPermissions`) | same |
+| Character name | `Pair.PlayerName` | `Pair.PlayerName` | `Pair.GetPlayerName()` | `Pair.PlayerName` |
+| Character address | `Pair.Address` | `Pair.PlayerCharacter` | from `Pair.ObjectIndex` | `Pair.GetPlayerCharacterAddress()` |
+| Who is being loaded | IPC `PlayerSync.GetHandledAddresses` | IPC `LightlessSync.GetHandledAddresses` | IPC `Snowcloak.GetHandledAddresses` | IPC `Sphene.GetHandledAddresses` |
 
 `GetHandledAddresses` is the ground truth for "which client is applying mods to which character right now".
 
-### One person across three clients
+### One person across clients
 
 A person is merged across clients by their character key: SHA-256 of the content ID's decimal string, upper-case hex.
-PlayerSync reports it as `Pair.HashedCID` and Lightless as `Pair.Ident`; for Snowcloak UnitySync computes it from the
+PlayerSync reports it as `Pair.HashedCID`, Lightless and Sphene as `Pair.Ident`; for Snowcloak UnitySync computes it from the
 visible character's content ID. Once known, the link from each client's UID to the key is remembered, so people stay
 merged while they are offline. The last character name seen for each pair is remembered for the same reason.
 
@@ -78,6 +79,7 @@ merged while they are offline. The last character name seen for each pair is rem
 | PlayerSync | `ApiController.UserSetPairPermissions(new UserPermissionsDto(user, perms))` | the individual pair pause (no per-member pause exists) |
 | Lightless | same | same |
 | Snowcloak | same | `GroupChangeIndividualPermissionState(new GroupPairUserPermissionDto(group, self, perms))` for syncshell-only pairs |
+| Sphene | same | the individual pair pause |
 
 `perms` is the pair's current permissions with `Paused` (1) set or cleared and `Sticky` (16) kept, so a syncshell-wide
 toggle doesn't undo it. These are the calls each client's own pause button makes; the other person sees the pause, the
@@ -85,7 +87,8 @@ same as if you had clicked it.
 
 ## The autopilot (`Sync/Autopilot.cs`)
 
-The order is fixed: **Lightless, then PlayerSync, then Snowcloak**. It's not a setting on purpose: two UnitySync users
+The order is fixed: **Sphene, then Lightless, then PlayerSync, then Snowcloak**. Sphene is first because it does the
+most on its own (it redraws people it thinks look wrong), so it's the one left loading them. It's not a setting on purpose: two UnitySync users
 always pick the same client for each other, so they never pause each other on different clients.
 
 For each person on two or more clients ("usable" = connected there, and they haven't paused you there):
@@ -105,35 +108,36 @@ connected (10 s quiet, 90 s at most) and is summarized in chat.
 
 ### Performance auto-pauses
 
-Each client pauses heavy people its own way, and UnitySync reads all three so it can show and undo them:
+Each client pauses heavy people its own way, and UnitySync reads them where it can so it can show and undo them:
 
 - PlayerSync: a server pause whose reason (`Pair.GetPauseReason()`) mentions a threshold.
 - Lightless: a server pause recorded in `PlayerPerformanceConfig.AutoPausedPlayers`.
 - Snowcloak: no server pause; a local hold (`Pair.IsAutoPaused`).
+- Sphene: a server pause it doesn't record, so it shows as a pause by you.
 
 ## Shared settings (`Sync/PerformanceSync.cs`, `Clients/PerformanceSettings.cs`)
 
 Off until you turn it on; then seeded from the first client in the order, written through each client's running
 configuration service and saved, and checked every 5 s so a change made in one client's own settings is put back.
 
-- Write: PlayerSync and Lightless `ConfigurationServiceBase<T>.Current` then `Save()`; Snowcloak `ConfigDocument<T>.Update(Action<T>)`.
-- Services: `PlayerPerformanceConfigService` on all three; the main configs `MareConfigService`, `LightlessConfigService`,
-  `SnowcloakConfigService` for the two main-config options.
+- Write: PlayerSync, Lightless and Sphene `ConfigurationServiceBase<T>.Current` then `Save()`; Snowcloak `ConfigDocument<T>.Update(Action<T>)`.
+- Services: `PlayerPerformanceConfigService` on every client; the main configs `MareConfigService`, `LightlessConfigService`,
+  `SnowcloakConfigService`, `SpheneConfigService` for the main-config options.
 
-| Setting | PlayerSync | Lightless | Snowcloak |
-|---|---|---|---|
-| Auto-pause on/off, VRAM, triangles | `AutoPausePlayersExceedingThresholds`, `VRAMSizeAutoPauseThresholdMiB`, `TrisAutoPauseThresholdThousands` | same | same |
-| Also pause preferred pairs, warnings | `AutoPausePlayersWithPreferredPermissionsExceedingThresholds`, `WarnOnExceedingThresholds`, `VRAMSizeWarningThresholdMiB`, `TrisWarningThresholdThousands` | same | n/a |
-| Height limit | `AutoPausePlayersExceedingHeightThresholds`, `MaxHeightManual`, `MaxHeightMultiplier`, `MaxHeightAbsolute` | `AutoPausePlayersExceedingHeightThresholds`, `HeightAutoPauseUseFixedHeightThreshold`, `HeightAutoPauseThresholdPercentV2`, `HeightAutoPauseFixedHeightCentimetersV2` | on/off and mode via `NullifyHeightAboveNormalMaxPercent` / `NullifyHeightAboveEstimatedCentimeters`, `HeightNormalMaxPercent`, `HeightEstimatedCentimeters` |
-| Lighter textures for others | `TextureCompressionMode` (3 always compressed / 0 source quality; unset = 3) | `EnableTextureDownscale` + `EnableUncompressedTextureCompression` | `TextureShrinkMode` (3 always / 0 never) |
-| Compress the cache on disk | main config `UseCompactor` | same | same |
-| Always allow a person | `UIDsToIgnore`, `UIDsToIgnoreForHeightPausing` | `UIDsToIgnore`, `HeightAutoPauseIgnoredUIDs` | `BlockListStore` whitelist (`AddWhitelistUid` / `RemoveWhitelistUid`) |
+| Setting | PlayerSync | Lightless | Snowcloak | Sphene |
+|---|---|---|---|---|
+| Auto-pause on/off, VRAM, triangles | `AutoPausePlayersExceedingThresholds`, `VRAMSizeAutoPauseThresholdMiB`, `TrisAutoPauseThresholdThousands` | same | same | same |
+| Also pause preferred pairs, warnings | `AutoPausePlayersWithPreferredPermissionsExceedingThresholds`, `WarnOnExceedingThresholds`, `VRAMSizeWarningThresholdMiB`, `TrisWarningThresholdThousands` | same | n/a | same |
+| Height limit | `AutoPausePlayersExceedingHeightThresholds`, `MaxHeightManual`, `MaxHeightMultiplier`, `MaxHeightAbsolute` | `AutoPausePlayersExceedingHeightThresholds`, `HeightAutoPauseUseFixedHeightThreshold`, `HeightAutoPauseThresholdPercentV2`, `HeightAutoPauseFixedHeightCentimetersV2` | on/off and mode via `NullifyHeightAboveNormalMaxPercent` / `NullifyHeightAboveEstimatedCentimeters`, `HeightNormalMaxPercent`, `HeightEstimatedCentimeters` | n/a |
+| Lighter textures for others | `TextureCompressionMode` (3 always compressed / 0 source quality; unset = 3) | `EnableTextureDownscale` + `EnableUncompressedTextureCompression` | `TextureShrinkMode` (3 always / 0 never) | n/a |
+| Compress the cache on disk | main config `UseCompactor` | same | same | same |
+| Always allow a person | `UIDsToIgnore`, `UIDsToIgnoreForHeightPausing` | `UIDsToIgnore`, `HeightAutoPauseIgnoredUIDs` | `BlockListStore` whitelist (`AddWhitelistUid` / `RemoveWhitelistUid`) | `UIDsToIgnore` |
 
 ## Per-person actions
 
-- **Note:** PlayerSync and Snowcloak `Pair.SetNote`; Lightless `ServerConfigurationManager.SetNoteForUid(uid, note, true)`.
+- **Note:** PlayerSync, Snowcloak and Sphene `Pair.SetNote`; Lightless `ServerConfigurationManager.SetNoteForUid(uid, note, true)`.
   Optionally copied to the person's other clients where they have none.
-- **Reload:** PlayerSync `Pair.ReapplyCachedData(true)`; Lightless and Snowcloak `Pair.ApplyLastReceivedData(true)`.
+- **Reload:** PlayerSync `Pair.ReapplyCachedData(true)`; Lightless, Snowcloak and Sphene `Pair.ApplyLastReceivedData(true)`.
 - **Add / remove pair:** each client's `ApiController.UserAddPair` / `UserRemovePair`.
 
 ## Cache checks (`Health/CacheHealth.cs`, `Health/StorageProbe.cs`)
@@ -145,7 +149,7 @@ mod folder (IPC `Penumbra.GetModDirectory`). Warnings: not set, missing, network
 
 ## Duplicate files across caches (`Health/CacheDedupe.cs`, `Health/HashCache.cs`)
 
-On request only. Scans the three cache folders (never Penumbra's), skipping dot folders, `downloads`, `*.tmp` and files
+On request only. Scans the clients' cache folders (never Penumbra's), skipping dot folders, `downloads`, `*.tmp` and files
 written in the last 2 minutes. The copy in the first client in the order is kept; other clients' copies on the same
 drive are replaced by NTFS hard links to it. This is safe because every client writes cache files as "temp file, then
 move", never in place, and a client deleting its copy only removes its own name.

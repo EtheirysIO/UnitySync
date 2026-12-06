@@ -138,15 +138,22 @@ internal sealed class PerfMap
 
 internal static class PerformanceFields
 {
-    private static readonly PerfMap Mare = new PerfMap()
+    // The limits every Mare descendant but Snowcloak keeps under the same names.
+    private static readonly PerfMap MareLimits = new PerfMap()
         .Direct(PerfSetting.AutoPause, "AutoPausePlayersExceedingThresholds")
         .Direct(PerfSetting.VramMiB, "VRAMSizeAutoPauseThresholdMiB")
         .Direct(PerfSetting.TrisThousands, "TrisAutoPauseThresholdThousands")
         .Direct(PerfSetting.PausePreferred, "AutoPausePlayersWithPreferredPermissionsExceedingThresholds")
         .Direct(PerfSetting.Warn, "WarnOnExceedingThresholds")
         .Direct(PerfSetting.WarnVramMiB, "VRAMSizeWarningThresholdMiB")
-        .Direct(PerfSetting.WarnTrisThousands, "TrisWarningThresholdThousands")
+        .Direct(PerfSetting.WarnTrisThousands, "TrisWarningThresholdThousands");
+
+    private static readonly PerfMap Mare = Copy(MareLimits)
         .Direct(PerfSetting.HeightPause, "AutoPausePlayersExceedingHeightThresholds");
+
+    // Sphene: the Mare limits and the compactor; no height limit and no texture options.
+    private static readonly PerfMap Sphene = Copy(MareLimits)
+        .Direct(PerfSetting.CompactCache, MainPrefix + "UseCompactor");
 
     // PlayerSync: height as "manual" cm or a multiplier (% of the tallest vanilla height, a float).
     private static readonly PerfMap PlayerSync = Copy(Mare)
@@ -217,6 +224,7 @@ internal static class PerformanceFields
     {
         SyncClientKind.PlayerSync => "MareConfigService",
         SyncClientKind.Lightless => "LightlessConfigService",
+        SyncClientKind.Sphene => "SpheneConfigService",
         _ => "SnowcloakConfigService",
     };
 
@@ -224,6 +232,7 @@ internal static class PerformanceFields
     {
         SyncClientKind.PlayerSync => PlayerSync,
         SyncClientKind.Lightless => Lightless,
+        SyncClientKind.Sphene => Sphene,
         _ => Snowcloak,
     };
 
