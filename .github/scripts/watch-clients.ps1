@@ -52,7 +52,9 @@ foreach ($c in $clients) {
     }
 
     $builds = [ordered]@{ "$($entry.AssemblyVersion)" = $entry.DownloadLinkInstall }
-    if ($entry.TestingAssemblyVersion -and $entry.DownloadLinkTesting -and -not $builds.Contains("$($entry.TestingAssemblyVersion)")) {
+    # A testing build only when it's newer than stable: feeds keep listing old ones (Sphene's, with a dead link).
+    if ($entry.TestingAssemblyVersion -and $entry.DownloadLinkTesting -and
+        [version]"$($entry.TestingAssemblyVersion)" -gt [version]"$($entry.AssemblyVersion)") {
         $builds["$($entry.TestingAssemblyVersion)"] = $entry.DownloadLinkTesting
     }
 
