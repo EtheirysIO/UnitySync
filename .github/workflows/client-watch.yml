@@ -59,7 +59,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPORTS: ${{ runner.temp }}/reports
         run: |
+          # Fails when the label already exists; reset the exit code so it doesn't fail the step on days with no reports.
           gh label create client-watch --color 5319e7 --description 'Sync client update checks' 2>$null
+          $global:LASTEXITCODE = 0
           foreach ($file in Get-ChildItem $env:REPORTS -Filter *.md) {
             $name, $result = $file.BaseName -split ' (?=\S+$)'
             $title = switch ($result) {
