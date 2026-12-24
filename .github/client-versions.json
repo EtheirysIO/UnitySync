@@ -6,6 +6,7 @@
   "Lightless 3.3.3.5": "ok",
   "Lightless 3.3.3.6": "ok",
   "Lightless 3.3.3.7": "ok",
+  "PlayerSync 1.15.6.12": "broken",
   "PlayerSync 1.15.6.4": "ok",
   "Snowcloak 5.2.3.0": "ok",
   "Snowcloak 6.0.0.3": "ok",
@@ -13,5 +14,6 @@
   "Snowcloak 6.0.2.0": "ok",
   "Snowcloak 6.0.3.0": "ok",
   "Snowcloak 6.0.4.1": "ok",
+  "Snowcloak 6.1.0.2": "ok",
   "Sphene 1.1.16.0": "ok"
 }
