@@ -36,7 +36,7 @@ internal abstract partial class SyncClient
 
         Run("Members UnitySync uses", () =>
         {
-            var reqs = ClientRequirements.For(Kind);
+            var reqs = ClientRequirements.For(Kind, FindType);
             var missing = reqs.Where(r => ClientRequirements.Check(r, FindType) != null).ToList();
             if (missing.Any(r => !r.Optional))
                 throw new InvalidOperationException($"{reqs.Count - missing.Count} of {reqs.Count} found; missing {string.Join(", ", missing)}");

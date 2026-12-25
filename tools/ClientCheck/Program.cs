@@ -84,7 +84,7 @@ internal static class Program
             return cache[name] = found;
         }
 
-        var results = ClientRequirements.For(kind).Select(r => (Req: r, Problem: ClientRequirements.Check(r, FindType))).ToList();
+        var results = ClientRequirements.For(kind, FindType).Select(r => (Req: r, Problem: ClientRequirements.Check(r, FindType))).ToList();
         var broken = results.Where(x => x.Problem != null && !x.Req.Optional).ToList();
         var skipped = results.Where(x => x.Problem != null && x.Req.Optional).ToList();
         var version = own[0].GetName().Version;

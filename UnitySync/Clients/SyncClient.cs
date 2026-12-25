@@ -536,7 +536,7 @@ internal abstract partial class SyncClient
     }
 
     /// <summary>The pair with this UID: the client's own GetPairByUID where it has one, else a scan.</summary>
-    private object? FindPair(string uid) =>
+    protected object? FindPair(string uid) =>
         Reflect.TryCall(pairManager, "GetPairByUID", out var pair, uid) && pair != null
             ? pair
             : EnumeratePairs(pairManager!).FirstOrDefault(p => Uid(p) == uid);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3.1
+
+- "Always allow" works again with PlayerSync 1.15.6.12 (testing), which moved its never-auto-pause lists into
+  per-server settings. Older PlayerSync releases keep working as before.
+
 ## 1.0.3.0
 
 - Sphene support, as a fourth client. It goes first in the order (Sphene, Lightless, PlayerSync, Snowcloak): Sphene

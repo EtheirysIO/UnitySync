@@ -42,7 +42,7 @@ internal abstract partial class SyncClient
         var basics = new List<string>();
         var settingsFound = false;
         var settingsMissing = new List<string>();
-        foreach (var req in ClientRequirements.For(Kind))
+        foreach (var req in ClientRequirements.For(Kind, FindType))
         {
             var problem = ClientRequirements.Check(req, FindType);
             if (req.Optional)

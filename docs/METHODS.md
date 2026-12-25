@@ -131,7 +131,7 @@ configuration service and saved, and checked every 5 s so a change made in one c
 | Height limit | `AutoPausePlayersExceedingHeightThresholds`, `MaxHeightManual`, `MaxHeightMultiplier`, `MaxHeightAbsolute` | `AutoPausePlayersExceedingHeightThresholds`, `HeightAutoPauseUseFixedHeightThreshold`, `HeightAutoPauseThresholdPercentV2`, `HeightAutoPauseFixedHeightCentimetersV2` | on/off and mode via `NullifyHeightAboveNormalMaxPercent` / `NullifyHeightAboveEstimatedCentimeters`, `HeightNormalMaxPercent`, `HeightEstimatedCentimeters` | n/a |
 | Lighter textures for others | `TextureCompressionMode` (3 always compressed / 0 source quality; unset = 3) | `EnableTextureDownscale` + `EnableUncompressedTextureCompression` | `TextureShrinkMode` (3 always / 0 never) | n/a |
 | Compress the cache on disk | main config `UseCompactor` | same | same | same |
-| Always allow a person | `UIDsToIgnore`, `UIDsToIgnoreForHeightPausing` | `UIDsToIgnore`, `HeightAutoPauseIgnoredUIDs` | `BlockListStore` whitelist (`AddWhitelistUid` / `RemoveWhitelistUid`) | `UIDsToIgnore` |
+| Always allow a person | `UIDsToIgnore`, `UIDsToIgnoreForHeightPausing`; from 1.15.6.12 per server, through `PerformanceConfigurationManager.HasOverride` / `ChangeOverride` with `PairOverrideList.AutoThresholdPausing` and `AutoHeightPausing` | `UIDsToIgnore`, `HeightAutoPauseIgnoredUIDs` | `BlockListStore` whitelist (`AddWhitelistUid` / `RemoveWhitelistUid`) | `UIDsToIgnore` |
 
 ## Per-person actions
 

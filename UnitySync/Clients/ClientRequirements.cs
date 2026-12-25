@@ -25,9 +25,20 @@ internal sealed record Requirement(ClientFeature? Feature, string Type, string M
 /// </summary>
 internal static class ClientRequirements
 {
+    /// <summary>PlayerSync 1.15.6.12+: the service keeping its per-server never-auto-pause lists.</summary>
+    internal const string PlayerSyncOverrides = "PerformanceConfigurationManager";
+
+    /// <summary>PlayerSync's enum naming each override list (in PlayerSync.Api.dll).</summary>
+    internal const string PlayerSyncOverrideList = "PairOverrideList";
+
+    /// <summary>The lists always-allow uses: threshold and height auto-pausing.</summary>
+    internal static readonly string[] PlayerSyncOverrideLists = ["AutoThresholdPausing", "AutoHeightPausing"];
+
     private const BindingFlags AllMembers = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance | BindingFlags.Static;
 
-    public static IReadOnlyList<Requirement> For(SyncClientKind kind)
+    /// <param name="findType">The same type finder <see cref="Check"/> gets: picks between the members of a client's
+    /// older and newer releases where they differ (PlayerSync's always-allow lists).</param>
+    public static IReadOnlyList<Requirement> For(SyncClientKind kind, Func<string, Type?> findType)
     {
         var list = new List<Requirement>();
         void Add(ClientFeature? feature, string type, params string[] members) =>
@@ -78,7 +89,16 @@ internal static class ClientRequirements
                 Add(ClientFeature.PerfDetection, "Pair", "GetPauseReason");
                 Add(ClientFeature.Reload, "Pair", "ReapplyCachedData");
                 Add(ClientFeature.Notes, "Pair", "SetNote");
-                AddVia(list, ClientFeature.AlwaysAllow, "PlayerPerformanceConfigService", "UIDsToIgnore", "UIDsToIgnoreForHeightPausing");
+                // 1.15.6.12 moved its never-auto-pause lists into per-server notes, kept by PerformanceConfigurationManager.
+                if (findType(PlayerSyncOverrides) != null)
+                {
+                    Add(ClientFeature.AlwaysAllow, PlayerSyncOverrides, "HasOverride", "ChangeOverride");
+                    Add(ClientFeature.AlwaysAllow, PlayerSyncOverrideList, PlayerSyncOverrideLists);
+                }
+                else
+                {
+                    AddVia(list, ClientFeature.AlwaysAllow, "PlayerPerformanceConfigService", "UIDsToIgnore", "UIDsToIgnoreForHeightPausing");
+                }
                 break;
             case SyncClientKind.Lightless:
                 AddVia(list, ClientFeature.PerfDetection, "PlayerPerformanceConfigService", "AutoPausedPlayers");
