@@ -28,7 +28,8 @@ runs:
         $ErrorActionPreference = 'Stop'
         $zip = Join-Path $env:RUNNER_TEMP 'dalamud.zip'
         $dir = Join-Path $env:RUNNER_TEMP 'dalamud'
-        Invoke-WebRequest -Uri $env:DALAMUD_ZIP_URL -OutFile $zip
+        # GitHub's raw host sometimes answers 503 for a moment.
+        Invoke-WebRequest -Uri $env:DALAMUD_ZIP_URL -OutFile $zip -MaximumRetryCount 5 -RetryIntervalSec 15
         $actual = (Get-FileHash -Path $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($actual -ne $env:DALAMUD_ZIP_SHA256.ToLowerInvariant()) {
           throw "Dalamud zip SHA-256 mismatch: expected $($env:DALAMUD_ZIP_SHA256), got $actual"

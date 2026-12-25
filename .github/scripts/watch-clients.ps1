@@ -37,7 +37,7 @@ $work = Join-Path ([IO.Path]::GetTempPath()) "client-watch-$([guid]::NewGuid().T
 foreach ($c in $clients) {
     try {
         # Assigned first: Invoke-RestMethod passes a JSON array down the pipeline as one item.
-        $feed = Invoke-RestMethod -Uri $c.Feed -TimeoutSec 60
+        $feed = Invoke-RestMethod -Uri $c.Feed -TimeoutSec 60 -MaximumRetryCount 3 -RetryIntervalSec 15
         # A feed saved with a byte-order mark (Sphene's) comes back as text, not parsed.
         if ($feed -is [string]) { $feed = $feed.TrimStart([char]0xFEFF) | ConvertFrom-Json }
         $entry = @($feed) | Where-Object { $_.InternalName -eq $c.Name } | Select-Object -First 1
@@ -69,7 +69,7 @@ foreach ($c in $clients) {
         $result = 'error'
         try {
             New-Item -ItemType Directory -Force $dir | Out-Null
-            Invoke-WebRequest -Uri $builds[$version] -OutFile $zip -TimeoutSec 300
+            Invoke-WebRequest -Uri $builds[$version] -OutFile $zip -TimeoutSec 300 -MaximumRetryCount 3 -RetryIntervalSec 15
             Expand-Archive -Path $zip -DestinationPath $dir -Force
             $main = Get-ChildItem $dir -Recurse -Filter "$($c.Name).dll" | Select-Object -First 1
             if (-not $main) { throw "$($c.Name).dll isn't in the zip" }
@@ -97,3 +97,5 @@ $sorted = [ordered]@{}
 $checked.Keys | Sort-Object | ForEach-Object { $sorted[$_] = $checked[$_] }
 ($sorted | ConvertTo-Json) + "`n" | Set-Content -Path $State -Encoding utf8 -NoNewline
 Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
+# Explicit: otherwise the step exits with the last checker's code, 1 when that client was broken.
+exit 0
